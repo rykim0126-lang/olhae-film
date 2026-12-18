@@ -36,12 +36,12 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(-
 .tab.on{background:var(--ink);color:var(--bg)}
 @media(max-width:520px){.tabs{flex-wrap:nowrap;gap:8px;margin:16px 24px 0}.tab{flex:1 1 0;min-width:0;min-height:0;padding:8px 10px}.tab b{font-size:17px}.tab span{display:block;font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
 /* hero: sliding word strip with tape to rub off */
-.strip{display:flex;align-items:center;margin:28px 24px 0;font:500 clamp(28px,9.4vw,200px)/1 "Inter Tight","Noto Sans KR",sans-serif;letter-spacing:-.05em;user-select:none;-webkit-user-select:none}
+.strip{display:flex;align-items:center;margin:28px 24px 0;font:400 clamp(28px,9.4vw,200px)/1 var(--px);letter-spacing:0;user-select:none;-webkit-user-select:none}
 @media(min-width:900px){.strip{font-size:min(10.5vw,200px);margin-top:20px}}
 @media(max-width:520px){.top{padding-bottom:6px}.strip{margin-top:10px}}
 .strip .w{position:relative;flex:none;padding:0 .03em;white-space:nowrap}
 .strip .w.r{color:#4FB0B3}
-.strip .w .t{display:inline-block;font-size:.84em;transform:scaleY(1.42);letter-spacing:-.06em}
+.strip .w .t{display:inline-block;font-size:.84em;transform:scaleY(1.42);letter-spacing:-.02em}
 .strip .band{position:relative;flex:1 1 auto;min-width:3.4em;height:1.15em;background:#fff;margin:0 .1em}
 .strip .look{position:absolute;top:0;bottom:0;left:0;display:grid;place-items:center;width:max-content;white-space:nowrap;padding:0 .2em .05em;background:#fff;border:1px solid #0002;box-shadow:0 1px 4px #0001;animation:look 3.4s infinite}
 /* measured from the reference: 10 fixed spots, one hop every 0.129s, 0.667s rest at each end, 3.4s round trip */
