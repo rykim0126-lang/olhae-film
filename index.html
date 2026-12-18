@@ -62,14 +62,20 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(-
 .pick input{width:26px;height:26px;border:0;padding:0;background:none}
 .opt{border:1.5px solid #0003;background:#fff;padding:8px 14px;min-height:44px;cursor:pointer;font-size:15px}
 .opt.on{background:var(--blue);border-color:var(--blue);color:#fff}
-.photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(86px,1fr));gap:10px}
+.photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(86px,1fr));gap:10px;position:relative}
 .ph{position:relative}
-.ph img{display:block;width:100%;aspect-ratio:3/4;object-fit:cover;cursor:grab;background:#eee}
-.ph.drag{opacity:.4}
+.ph img{display:block;width:100%;aspect-ratio:3/4;object-fit:cover;cursor:grab;background:#eee;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-user-drag:none}
+.ph.drag{opacity:.3}
+.dropline{position:absolute;width:4px;margin-left:-2px;background:var(--ink);pointer-events:none;z-index:70;box-shadow:0 0 0 2px #fff}
+.ghost{position:fixed;z-index:60;pointer-events:none;opacity:.9;box-shadow:0 8px 24px #0006;transform:translate(-20%,-95%) scale(.8) rotate(-3deg);transform-origin:0 100%;object-fit:cover}
+body.dragging,body.dragging *{cursor:grabbing!important;-webkit-user-select:none;user-select:none}
 .ph input{width:100%;font:14px var(--kr);border:1px solid #0003;padding:5px 6px;margin-top:4px}
 .ph .x{position:absolute;top:3px;right:3px;width:26px;height:26px;border:0;background:#000a;color:#fff;cursor:pointer;font-size:14px;line-height:1}
 .ph .tag{position:absolute;left:4px;top:4px;font:10px var(--px);background:#000a;color:#fff;padding:1px 4px}
 .add{border:1.5px dashed #0006;aspect-ratio:3/4;display:grid;place-items:center;font-size:30px;cursor:pointer;background:#fafafa;width:100%}
+.add.busy{place-content:center;gap:4px;font:700 12px/1.3 var(--px);text-align:center;cursor:progress;pointer-events:none;animation:addpulse 1s ease-in-out infinite alternate}
+.add.busy small{font-size:11px;font-weight:400;opacity:.7}
+@keyframes addpulse{from{background:#fafafa}to{background:#e9e9e9}}
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 @media(max-width:520px){.two{grid-template-columns:minmax(0,1fr)}}
 input[type=text]{width:100%;font:16px var(--kr);border:1.5px solid #0003;padding:10px 12px}
@@ -358,6 +364,41 @@ $('#snd').onclick=()=>{ensureAC();sound=!sound;mon.gain.setTargetAtTime(sound?1:
   if(sound)restart();else music.stop()};
 
 
+/* ---------- reorder photos by dragging (mouse: drag; touch: long-press then drag) ---------- */
+let pdrag=null;
+function photoPress(e,el){
+  if(e.button>0||adding||exporting)return;
+  const touch=e.pointerType!=='mouse',d=pdrag={el,i:+el.dataset.i,x:e.clientX,y:e.clientY,id:e.pointerId,on:false,to:-1,timer:0};
+  if(touch)d.timer=setTimeout(()=>{if(pdrag===d)dragBegin(d)},300);   // a quick swipe keeps scrolling the page
+  else e.preventDefault()}
+function dragBegin(d){
+  d.on=true;d.el.classList.add('drag');document.body.classList.add('dragging');navigator.vibrate?.(15);
+  const src=d.el.querySelector('img'),r=src.getBoundingClientRect(),g=d.ghost=src.cloneNode();
+  g.className='ghost';g.style.width=r.width+'px';g.style.height=r.height+'px';document.body.append(g);
+  d.line=document.createElement('div');d.line.className='dropline';$('#photos').append(d.line);dragMove(d,d.x,d.y)}
+function dragMove(d,x,y){
+  d.ghost.style.left=x+'px';d.ghost.style.top=y+'px';
+  const grid=$('#photos'),gr=grid.getBoundingClientRect(),gap=parseFloat(getComputedStyle(grid).columnGap)||10;
+  const tiles=[...grid.querySelectorAll('.ph,.add')];let best=null;
+  tiles.forEach((t,j)=>{const r=t.getBoundingClientRect(),dx=x-(r.left+r.width/2),dy=Math.max(0,Math.abs(y-(r.top+r.height/2))-r.height/2);
+    const dist=Math.abs(dx)+dy*3;if(!best||dist<best.dist)best={dist,j,r,after:dx>0&&j<tiles.length-1}});   // the + tile only takes "before"
+  const to=best.j+(best.after?1:0);d.to=to;
+  const noop=to===d.i||to===d.i+1,img=tiles[best.j].querySelector('img')||tiles[best.j],ir=img.getBoundingClientRect();
+  d.line.style.display=noop?'none':'block';
+  d.line.style.left=((best.after?best.r.right+gap/2:best.r.left-gap/2)-gr.left)+'px';
+  d.line.style.top=(ir.top-gr.top)+'px';d.line.style.height=ir.height+'px';
+  if(y<70)scrollBy(0,-14);else if(y>innerHeight-70)scrollBy(0,14)}
+function dragEnd(commit){
+  const d=pdrag;pdrag=null;if(!d)return;clearTimeout(d.timer);if(!d.on)return;
+  d.ghost.remove();d.line.remove();d.el.classList.remove('drag');document.body.classList.remove('dragging');
+  if(commit&&d.to>=0&&d.to!==d.i&&d.to!==d.i+1){const[m]=S.photos.splice(d.i,1);S.photos.splice(d.to>d.i?d.to-1:d.to,0,m);renderPanel();restart()}}
+addEventListener('pointermove',e=>{const d=pdrag;if(!d||e.pointerId!==d.id)return;
+  if(!d.on){if(Math.hypot(e.clientX-d.x,e.clientY-d.y)>(e.pointerType==='mouse'?5:10)){if(e.pointerType==='mouse')dragBegin(d);else{clearTimeout(d.timer);pdrag=null}}return}
+  e.preventDefault();dragMove(d,e.clientX,e.clientY)});
+addEventListener('pointerup',e=>{if(pdrag&&e.pointerId===pdrag.id)dragEnd(true)});
+addEventListener('pointercancel',e=>{if(pdrag&&e.pointerId===pdrag.id)dragEnd(false)});
+addEventListener('touchmove',e=>{if(pdrag?.on)e.preventDefault()},{passive:false});   // stop the page scrolling while a photo is held
+
 /* ---------- editor ---------- */
 let open=false,T=null,S=null,playing=true,pt0=0,pOff=0,exporting=false,expCv=null;
 const pv=$('#pv'),pc=pv.getContext('2d');
@@ -373,10 +414,10 @@ function renderPanel(){
   $('#panel').innerHTML=`
   <h3 class="ttl">${esc(T.name)}</h3>
   <div class="lab">내 사진</div>
-  <p class="help">${T.id==='recap'?'사진이 순서대로 화면을 채웠다가 다음 사진 속 작은 액자로 툭툭 줄어들어요. 10~15장이 좋아요. 끌어서 순서를 바꿔요.':T.id==='map'?'여행마다 첫 사진 아래에 도시 이름을 적어요. 그다음 사진들은 새 도시가 나올 때까지 같은 여행으로 묶여요. 목록에 없는 곳은 37.5, 127.0 처럼 위도, 경도로 적어요.':T.count+'장 추천 — 끌어서 순서 바꾸고, 사진 아래 글자를 눌러 고쳐요.'}</p><p class="help" id="miss" style="color:#D62828"></p>
-  <div class="photos" id="photos">${S.photos.map((p,i)=>`<div class="ph" draggable="true" data-i="${i}"><img src="${p.thumb}" alt="">${p.sample?'<span class="tag">샘플</span>':''}<button class="x" data-x="${i}" aria-label="빼기">✕</button>${T.id==='recap'?'':`<input type="text" data-l="${i}" value="${esc(p.label)}"${T.id==='map'?' list="cities" placeholder="같은 곳"':''} aria-label="${i+1}번째 글자">`}</div>`).join('')}
+  <p class="help">${T.id==='recap'?'사진이 순서대로 화면을 채웠다가 다음 사진 속 작은 액자로 툭툭 줄어들어요. 10~15장이 좋아요. 사진을 꾹 눌러 끌면 순서가 바뀌어요.':T.id==='map'?'여행마다 첫 사진 아래에 도시 이름을 적어요. 그다음 사진들은 새 도시가 나올 때까지 같은 여행으로 묶여요. 목록에 없는 곳은 37.5, 127.0 처럼 위도, 경도로 적어요.':T.count+'장 추천 — 사진을 꾹 눌러 끌면 순서가 바뀌고, 사진 아래 글자를 눌러 고쳐요.'}</p><p class="help" id="miss" style="color:#D62828"></p>
+  <div class="photos" id="photos">${S.photos.map((p,i)=>`<div class="ph" data-i="${i}"><img src="${p.thumb}" alt="" draggable="false">${p.sample?'<span class="tag">샘플</span>':''}<button class="x" data-x="${i}" aria-label="빼기">✕</button>${T.id==='recap'?'':`<input type="text" data-l="${i}" value="${esc(p.label)}"${T.id==='map'?' list="cities" placeholder="같은 곳"':''} aria-label="${i+1}번째 글자">`}</div>`).join('')}
 
-   <div><label class="add" for="file">+</label><input id="file" type="file" accept="image/*" multiple hidden></div></div>
+   <div><label class="add${adding?' busy':''}" for="file" aria-live="polite">${adding?`업로드 중…<small>${adding.done} / ${adding.total}장</small>`:'+'}</label><input id="file" type="file" accept="image/*" multiple hidden></div></div>
   <div class="two">
    ${T.id==='recap'?'':`<div><div class="lab">배경색</div><div class="row">${BGS.map(c=>`<button class="sw${S.bg===c?' on':''}" data-bg="${c}" style="background:${c}" aria-label="배경 ${c}"></button>`).join('')}<label class="sw pick">직접<input type="color" id="bgc" value="${S.bg}"></label></div></div>`}
    <div><div class="lab">글자색</div><div class="row">${FGS.map(c=>`<button class="sw${S.fg===c?' on':''}" data-fg="${c}" style="background:${c}" aria-label="글자 ${c}"></button>`).join('')}<label class="sw pick">직접<input type="color" id="fgc" value="${S.fg}"></label></div></div>
@@ -425,20 +466,20 @@ function bindPanel(){
   P.onchange=e=>{const el=e.target;if(el.id==='bgc'||el.id==='fgc'){renderPanel();restart()}};
   $('#file').onchange=e=>addPhotos(e.target.files);
   $('#mfile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{ensureAC();fileBuf=await AC.decodeAudioData(await f.arrayBuffer());fileName=f.name;S.track='file'}catch(err){fileName='';alertOut('이 음악 파일은 읽을 수 없어요. mp3나 wav로 넣어주세요.');return}renderPanel();restart()};
-  let from=-1;
-  P.querySelectorAll('.ph').forEach(el=>{
-    el.ondragstart=()=>{from=+el.dataset.i;el.classList.add('drag')};
-    el.ondragend=()=>el.classList.remove('drag');
-    el.ondragover=e=>e.preventDefault();
-    el.ondrop=e=>{e.preventDefault();const to=+el.dataset.i;if(from<0||from===to)return;const[m]=S.photos.splice(from,1);S.photos.splice(to,0,m);renderPanel();restart()}})}
+  P.querySelectorAll('.ph img').forEach(img=>{img.onpointerdown=e=>photoPress(e,img.closest('.ph'));img.oncontextmenu=e=>e.preventDefault()})}
 function alertOut(m){const o=$('#out');if(o)o.textContent=m}
 
+let adding=null;   // {done,total} while photos are being read: the + tile shows progress
 async function addPhotos(files){
-  const list=[...files];let bad=0;const got=[];
+  const list=[...files];let bad=0;const got=[];if(adding||!list.length)return;
+  adding={done:0,total:list.length};renderPanel();await new Promise(r=>setTimeout(r,30));   // let the busy tile paint first
+  const tick=()=>{adding.done++;const el=document.querySelector('.add.busy small');if(el)el.textContent=`${adding.done} / ${adding.total}장`};
+  try{
   for(const f of list){try{const url=URL.createObjectURL(f);const im=new Image();im.src=url;await im.decode();
     const[w,h]=dims(im),k=Math.min(1,1600/Math.max(w,h)),c=document.createElement('canvas');c.width=Math.round(w*k);c.height=Math.round(h*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);
     const tc=document.createElement('canvas'),tk=240/Math.max(w,h);tc.width=Math.round(w*tk);tc.height=Math.round(h*tk);tc.getContext('2d').drawImage(im,0,0,tc.width,tc.height);
-    URL.revokeObjectURL(url);got.push({img:c,thumb:tc.toDataURL('image/jpeg',.8),label:''})}catch(e){bad++}}
+    URL.revokeObjectURL(url);got.push({img:c,thumb:tc.toDataURL('image/jpeg',.8),label:''})}catch(e){bad++}tick()}
+  }finally{adding=null}
   if(got.length&&S.photos.every(p=>p.sample))S.photos=[];
   S.photos.push(...got);if(T.id==='map'&&S.photos.length&&!S.photos[0].label)S.photos[0].label='서울';
   renderPanel();restart();if(bad)alertOut(`${bad}장은 열 수 없었어요 (HEIC는 JPG로 바꿔 넣어주세요).`)}
