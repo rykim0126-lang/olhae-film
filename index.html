@@ -160,6 +160,9 @@ const WORDS={
 };
 
 /* ---------- drawing helpers ---------- */
+// Phone browsers (iPhone Safari, in-app browsers) cap the total memory of all canvases; past the cap new canvases
+// stay blank without any error, so photos are kept as JPEG images and work canvases are freed right after use.
+function freeCanvas(c){c.width=c.height=0}
 function dims(img){return[img.naturalWidth||img.width,img.naturalHeight||img.height]}
 function aspect(p){const[w,h]=dims(p.img);return w/h}
 function cover(c,img,x,y,w,h,z=1){const[iw,ih]=dims(img);const s=Math.max(w/iw,h/ih)*z,sw=w/s,sh=h/s;c.drawImage(img,(iw-sw)/2,(ih-sh)/2,sw,sh,x,y,w,h)}
@@ -173,7 +176,7 @@ function px(c,s,x,y,size,color,align='left'){c.save();c.font=`${size}px ${PX}`;c
 function lum(h){const n=parseInt(h.slice(1),16);return(.299*(n>>16)+.587*(n>>8&255)+.114*(n&255))/255}
 function pal(p){
   if(p.pal)return p.pal;const c=document.createElement('canvas');c.width=c.height=48;const x=c.getContext('2d',{willReadFrequently:true});cover(x,p.img,0,0,48,48);
-  const d=x.getImageData(0,0,48,48).data,m=new Map();
+  const d=x.getImageData(0,0,48,48).data,m=new Map();freeCanvas(c);
   for(let i=0;i<d.length;i+=4){const k=(d[i]>>4)<<8|(d[i+1]>>4)<<4|(d[i+2]>>4);m.set(k,(m.get(k)||0)+1)}
   const arr=[...m].sort((a,b)=>b[1]-a[1]).map(([k])=>[(k>>8&15)*16+8,(k>>4&15)*16+8,(k&15)*16+8]);const out=[];
   for(const q of arr){if(out.every(o=>Math.hypot(o[0]-q[0],o[1]-q[1],o[2]-q[2])>70))out.push(q);if(out.length===4)break}
@@ -454,7 +457,7 @@ function bindPanel(){
   const P=$('#panel');
   P.onclick=e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
     if(b.id==='make'){exportVideo();return}
-    if(d.x!==undefined)S.photos.splice(+d.x,1)
+    if(d.x!==undefined){const[gone]=S.photos.splice(+d.x,1);if(gone&&!gone.sample&&gone.img.src?.startsWith('blob:'))URL.revokeObjectURL(gone.img.src)}
     else if(d.bg)S.bg=d.bg;else if(d.fg)S.fg=d.fg;else if(d.font)S.font=d.font;
     else if(d.lab)S.lab=d.lab;
     else if(d.fmt){S.fmt=d.fmt;sizePreview()}
@@ -481,7 +484,8 @@ async function addPhotos(files){
   for(const f of list){try{const url=URL.createObjectURL(f);const im=new Image();im.src=url;await im.decode();
     const[w,h]=dims(im),k=Math.min(1,1600/Math.max(w,h)),c=document.createElement('canvas');c.width=Math.round(w*k);c.height=Math.round(h*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);
     const tc=document.createElement('canvas'),tk=240/Math.max(w,h);tc.width=Math.round(w*tk);tc.height=Math.round(h*tk);tc.getContext('2d').drawImage(im,0,0,tc.width,tc.height);
-    URL.revokeObjectURL(url);got.push({img:c,thumb:tc.toDataURL('image/jpeg',.8),label:''})}catch(e){bad++}tick()}
+    URL.revokeObjectURL(url);const thumb=tc.toDataURL('image/jpeg',.8),blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.9));freeCanvas(c);freeCanvas(tc);
+    if(!blob)throw 0;const pi=new Image();pi.src=URL.createObjectURL(blob);await pi.decode();got.push({img:pi,thumb,label:''})}catch(e){bad++}tick()}
   }finally{adding=null}
   if(got.length&&S.photos.every(p=>p.sample))S.photos=[];
   S.photos.push(...got);if(T.id==='map'&&S.photos.length&&!S.photos[0].label)S.photos[0].label='서울';
@@ -506,7 +510,7 @@ async function exportVideo(){
   try{await AC.resume()}catch(e){}
   const stream=cv.captureStream(30);if(S.track!=='none'&&AC.state==='running'&&(S.track!=='file'||fileBuf))recDest.stream.getAudioTracks().forEach(t=>stream.addTrack(t));
   const mime=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm'].find(m=>window.MediaRecorder&&MediaRecorder.isTypeSupported(m));
-  if(!mime){alertOut('이 브라우저는 영상 녹화를 지원하지 않아요. 크롬이나 사파리 최신 버전에서 열어주세요.');exporting=false;btn.disabled=false;btn.textContent='영상 만들기';return}
+  if(!mime){alertOut('이 브라우저는 영상 녹화를 지원하지 않아요. 크롬이나 사파리 최신 버전에서 열어주세요.');exporting=false;freeCanvas(cv);expCv=null;btn.disabled=false;btn.textContent='영상 만들기';return}
   const rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:12e6}),chunks=[];rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);const stopped=new Promise(r=>rec.onstop=r);
   T.draw(cx,w,h,0,S);rec.start(250);music.start(S.track);const t0=performance.now();
   await new Promise(res=>{const step=()=>{const t=(performance.now()-t0)/1000;T.draw(cx,w,h,Math.min(t,d),S);pOff=Math.min(t,d);alertOut(`녹화 중 ${Math.min(100,Math.round(t/d*100))}% — 이 탭을 띄워둔 채로 기다려주세요`);if(t>=d+.15)res();else requestAnimationFrame(step)};requestAnimationFrame(step)});
@@ -514,7 +518,7 @@ async function exportVideo(){
   const type=mime.split(';')[0],blob=new Blob(chunks,{type}),ext=type.includes('mp4')?'mp4':'webm',url=URL.createObjectURL(blob);
   $('#done').innerHTML=`<video src="${url}" controls playsinline></video><a class="dl" href="${url}" download="여행필름-2026-${T.id}.${ext}">영상 저장하기 (.${ext})</a><p class="help" style="margin-top:8px">아이폰은 영상을 길게 눌러 ‘사진에 저장’도 돼요.</p>`;
   $('#done').className='done show';alertOut(`완성! ${w}×${h} · ${Math.round(d)}초 · ${(blob.size/1048576).toFixed(1)}MB`);
-  exporting=false;btn.disabled=false;btn.textContent='다시 만들기';restart()}
+  exporting=false;btn.disabled=false;btn.textContent='다시 만들기';if(expCv){freeCanvas(expCv);expCv=null}restart()}
 
 /* ---------- main loop ---------- */
 let fr=0;
