@@ -45,7 +45,11 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(-
 .strip .w.r{color:#4FB0B3}
 .strip .w .t{display:inline-block;font-size:.84em;transform:scaleY(1.42);letter-spacing:-.02em}
 .strip .band{position:relative;flex:1 1 auto;min-width:3.4em;height:1.15em;background:#fff;margin:0 .1em}
-.strip .look{position:absolute;top:0;bottom:0;left:0;display:grid;place-items:center;width:max-content;white-space:nowrap;padding:0 .2em .05em;background:#fff;border:1px solid #0002;box-shadow:0 1px 4px #0001;animation:look 3.4s infinite}
+.strip .look{position:absolute;top:0;bottom:0;left:0;display:grid;place-items:center;width:max-content;white-space:nowrap;padding:0 .2em .05em;font-weight:700;animation:look 3.4s infinite}
+/* the white box, with a teal polka-dot box stacked behind it: corners meet at the top left, tilted up toward the right */
+.strip .look::before,.strip .look::after{content:"";position:absolute;inset:0;pointer-events:none}
+.strip .look::before{z-index:-2;transform-origin:0 0;transform:rotate(-2.4deg);background:#4FB0B3 radial-gradient(circle,#fff 0 32%,transparent 36%) 0 0/max(5px,.1em) max(5px,.1em);border:1px solid #0002}
+.strip .look::after{z-index:-1;background:#fff;border:1px solid #0002;box-shadow:0 1px 4px #0001}
 /* measured from the reference: 10 fixed spots, one hop every 0.129s, 0.667s rest at each end, 3.4s round trip */
 @keyframes look{0%{left:0;transform:translateX(0);animation-timing-function:steps(1,end)}19.62%{left:11.111%;transform:translateX(-11.111%);animation-timing-function:steps(8,end)}49.97%{left:100%;transform:translateX(-100%);animation-timing-function:steps(1,end)}69.59%{left:88.889%;transform:translateX(-88.889%);animation-timing-function:steps(8,end)}100%{left:0;transform:translateX(0)}}
 /* template cards with live previews */
