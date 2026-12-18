@@ -324,7 +324,7 @@ let SAMPLES=[];
 function samplesFor(T,mode){return Array.from({length:T.count},(_,i)=>({img:SAMPLES[(i+TPL.indexOf(T)*3)%SAMPLES.length].c,thumb:SAMPLES[(i+TPL.indexOf(T)*3)%SAMPLES.length].u,label:labelOf(T.id,i,mode),sample:true}))}
 function freshState(T,keep){
   const S={tpl:T.id,title:T.title,last:T.last,bg:T.bg,fg:T.fg,font:T.font,lab:T.lab,fmt:'4:3',pace:T.pace||.6,track:'orgel'};
-  if(keep&&keep.photos.some(p=>!p.sample)){S.photos=keep.photos.filter(p=>!p.sample).map(p=>({...p}));if(T.id==='map'&&!S.photos[0].label)S.photos[0].label='서울';S.fmt=keep.fmt;S.track=keep.track}
+  if(keep&&(!keep.photos.length||keep.photos.some(p=>!p.sample))){S.photos=keep.photos.filter(p=>!p.sample).map(p=>({...p}));if(T.id==='map'&&S.photos.length&&!S.photos[0].label)S.photos[0].label='서울';S.fmt=keep.fmt;S.track=keep.track}
   else S.photos=samplesFor(T,S.lab);
   return S}
 
@@ -410,7 +410,7 @@ function bindPanel(){
   const P=$('#panel');
   P.onclick=e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
     if(b.id==='make'){exportVideo();return}
-    if(d.x!==undefined){S.photos.splice(+d.x,1);if(!S.photos.length)S.photos=samplesFor(T,S.lab)}
+    if(d.x!==undefined)S.photos.splice(+d.x,1)
     else if(d.bg)S.bg=d.bg;else if(d.fg)S.fg=d.fg;else if(d.font)S.font=d.font;
     else if(d.lab)S.lab=d.lab;
     else if(d.fmt){S.fmt=d.fmt;sizePreview()}
@@ -440,7 +440,7 @@ async function addPhotos(files){
     const tc=document.createElement('canvas'),tk=240/Math.max(w,h);tc.width=Math.round(w*tk);tc.height=Math.round(h*tk);tc.getContext('2d').drawImage(im,0,0,tc.width,tc.height);
     URL.revokeObjectURL(url);got.push({img:c,thumb:tc.toDataURL('image/jpeg',.8),label:''})}catch(e){bad++}}
   if(got.length&&S.photos.every(p=>p.sample))S.photos=[];
-  S.photos.push(...got);if(T.id==='map'&&!S.photos[0].label)S.photos[0].label='서울';
+  S.photos.push(...got);if(T.id==='map'&&S.photos.length&&!S.photos[0].label)S.photos[0].label='서울';
   renderPanel();restart();if(bad)alertOut(`${bad}장은 열 수 없었어요 (HEIC는 JPG로 바꿔 넣어주세요).`)}
 
 $('#pp').onclick=()=>{if(exporting)return;playing=!playing;if(playing){pt0=performance.now()-pOff*1000;if(sound)music.start(S.track,pOff)}else music.stop();$('#pp').textContent=playing?'❚❚':'▶';$('#pp').setAttribute('aria-label',playing?'일시정지':'재생')};
@@ -457,7 +457,7 @@ sb.onpointerup=sb.onpointercancel=e=>{if(!seeking)return;seeking=false;seek(posA
 sb.onkeydown=e=>{const k={ArrowLeft:-3,ArrowRight:3}[e.key];if(k){e.preventDefault();seek(pOff+k)}};
 
 async function exportVideo(){
-  if(exporting)return;ensureAC();exporting=true;const btn=$('#make');btn.disabled=true;btn.textContent='만드는 중…';$('#done').className='done';
+  if(exporting)return;if(!S.photos.length){alertOut('사진을 먼저 넣어주세요. ＋ 칸을 눌러 추가할 수 있어요.');return}ensureAC();exporting=true;const btn=$('#make');btn.disabled=true;btn.textContent='만드는 중…';$('#done').className='done';
   const[w,h]=SIZES[S.fmt],cv=expCv=document.createElement('canvas');cv.width=w;cv.height=h;const cx=cv.getContext('2d'),d=T.dur(S);
   try{await AC.resume()}catch(e){}
   const stream=cv.captureStream(30);if(S.track!=='none'&&AC.state==='running'&&(S.track!=='file'||fileBuf))recDest.stream.getAudioTracks().forEach(t=>stream.addTrack(t));
