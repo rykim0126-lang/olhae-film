@@ -46,14 +46,6 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(-
 .strip .look{position:absolute;top:0;bottom:0;left:0;display:grid;place-items:center;width:max-content;white-space:nowrap;padding:0 .2em .05em;background:#fff;border:1px solid #0002;box-shadow:0 1px 4px #0001;animation:look 3.4s infinite}
 /* measured from the reference: 10 fixed spots, one hop every 0.129s, 0.667s rest at each end, 3.4s round trip */
 @keyframes look{0%{left:0;transform:translateX(0);animation-timing-function:steps(1,end)}19.62%{left:11.111%;transform:translateX(-11.111%);animation-timing-function:steps(8,end)}49.97%{left:100%;transform:translateX(-100%);animation-timing-function:steps(1,end)}69.59%{left:88.889%;transform:translateX(-88.889%);animation-timing-function:steps(8,end)}100%{left:0;transform:translateX(0)}}
-.scratch{position:absolute;touch-action:pan-y;cursor:grab;transition:opacity .5s}
-.scratch.gone{opacity:0;pointer-events:none}
-/* hero: pencil-scribbled note */
-.note{margin:30px 24px 0}
-.paper{position:relative;background:#fff;padding:clamp(18px,3vw,44px)}
-.paper p{margin:0;font:400 clamp(17px,2.15vw,32px)/1.45 var(--kr);letter-spacing:-.02em;color:#222}
-.paper .scratch{inset:0;width:100%;height:100%}
-.hint{font:12px var(--px);opacity:.6;margin:10px 2px 0}
 /* template cards with live previews */
 .picks{margin:44px 24px 0}
 .pick-h{font:500 clamp(34px,6vw,96px)/1.05 "Inter Tight","Noto Sans KR",sans-serif;letter-spacing:-.06em;margin:0 0 18px}
@@ -148,14 +140,6 @@ footer{margin:80px 24px 0;padding:24px 0 40px;border-top:1.5px solid var(--ink);
   <span class="band" aria-hidden="true"><span class="look">2026</span></span>
   <span class="w r" aria-hidden="true"><span class="t">Recap</span></span>
 </h1>
-
-<section class="note" aria-label="만든 사람의 한마디">
-  <div class="paper">
-    <p id="notep">타임라인 붙잡고 한 컷 한 컷 편집하면 반나절 순삭이잖아. 그래서 템플릿 만들어 뒀어. 사진만 툭 넣으면 2026 Recap 완료. 돈 안 받아 — 부담 없이 가지고 놀아.</p>
-    <canvas class="scratch" data-kind="pencil" aria-hidden="true"></canvas>
-  </div>
-  <p class="hint">연필 자국 문질러서 지워 봐 — 손가락으로 쓱쓱</p>
-</section>
 
 <section class="picks" aria-label="템플릿 고르기">
   <div class="cards" id="tabs"></div>
@@ -484,33 +468,6 @@ function drawCards(now){CARDS.forEach(k=>{if(!k.vis)return;const d=k.T.dur(k.S),
 $('#tabs').onclick=e=>{const b=e.target.closest('[data-t]');if(!b||exporting)return;if(TPL[+b.dataset.t]!==T)openEditor(TPL[+b.dataset.t]);
   $('#editor').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'})};
 
-/* ---------- rub-off layers (tape over the hero words, pencil over the note) ---------- */
-function drawPencil(c,w,h,lines,seed){const r=rng(seed);c.lineCap='round';c.lineJoin='round';
-  lines.forEach(L=>{const cy=L.top+L.height/2;
-    for(let pass=0;pass<4;pass++){const amp=L.height*(.34+pass*.05);c.strokeStyle=`rgba(${55+r()*30|0},${55+r()*30|0},${60+r()*30|0},${.55+r()*.3})`;c.lineWidth=1.1+r()*1;
-      c.beginPath();let x=L.left-6+r()*4,up=pass%2?1:-1;c.moveTo(x,cy);
-      while(x<L.right+6){x+=2.5+r()*4.5;up=-up;c.lineTo(x,cy+up*amp*(.55+r()*.55)+(r()-.5)*3)}c.stroke()}
-    for(let k=0;k<L.width/70;k++){const x=L.left+r()*L.width,y=L.top+L.height*(.75+r()*.35),rr=2.5+r()*4.5;c.lineWidth=.9;c.strokeStyle='rgba(70,70,75,.7)';c.beginPath();c.ellipse(x,y,rr,rr*.75,r()*3,0,7);c.stroke()}})}
-function textLines(p,base){const rg=document.createRange();rg.selectNodeContents(p);const rs=[...rg.getClientRects()],B=base.getBoundingClientRect(),out=[];
-  rs.forEach(q=>{const L=out.find(o=>Math.abs(o.top-(q.top-B.top))<q.height/2);if(L){L.left=Math.min(L.left,q.left-B.left);L.right=Math.max(L.right,q.right-B.left);L.width=L.right-L.left}
-    else out.push({left:q.left-B.left,right:q.right-B.left,width:q.width,top:q.top-B.top,height:q.height})});return out}
-function scratchLayer(cv,paint){
-  const GX=18,GY=6;let ctx,grid,hit=0,last=null,done=false,wNow=0;
-  const setup=()=>{if(done||hit)return;const r=cv.getBoundingClientRect();if(!r.width||Math.abs(r.width-wNow)<2)return;wNow=r.width;
-    const d=Math.min(2,devicePixelRatio||1);cv.width=Math.round(r.width*d);cv.height=Math.round(r.height*d);ctx=cv.getContext('2d');ctx.setTransform(d,0,0,d,0,0);paint(ctx,r.width,r.height);grid=new Uint8Array(GX*GY)};
-  const rub=(x,y,R)=>{ctx.globalCompositeOperation='destination-out';ctx.lineCap='round';ctx.lineWidth=R*2;ctx.beginPath();
-    if(last){ctx.moveTo(last[0],last[1]);ctx.lineTo(x,y);ctx.stroke()}else{ctx.arc(x,y,R,0,7);ctx.fill()}
-    const r=cv.getBoundingClientRect(),[ax,ay]=last||[x,y],n=Math.max(1,Math.ceil(Math.hypot(x-ax,y-ay)/(R/2)));
-    for(let s=0;s<=n;s++){const px=ax+(x-ax)*s/n,py=ay+(y-ay)*s/n;
-      for(let gy=0;gy<GY;gy++)for(let gx=0;gx<GX;gx++){const i=gy*GX+gx;if(grid[i])continue;const cx=(gx+.5)*r.width/GX,cy=(gy+.5)*r.height/GY;if(Math.hypot(cx-px,cy-py)<R){grid[i]=1;hit++}}}
-    last=[x,y];if(hit>GX*GY*.55){done=true;cv.classList.add('gone');setTimeout(()=>{freeCanvas(cv);cv.remove()},600)}};
-  const at=e=>{if(done||!ctx)return;const r=cv.getBoundingClientRect();rub(e.clientX-r.left,e.clientY-r.top,Math.max(14,Math.min(r.height*.32,30)))};
-  cv.onpointerdown=e=>{last=null;at(e)};
-  cv.onpointermove=e=>{if(e.pointerType==='mouse'||e.pressure>0||e.buttons)at(e)};   // a mouse rubs just by moving over it
-  cv.onpointerleave=cv.onpointerup=cv.onpointercancel=()=>{last=null};
-  setup();addEventListener('resize',setup)}
-function initScratch(){
-  const pc=document.querySelector('.paper .scratch');scratchLayer(pc,(c,w,h)=>drawPencil(c,w,h,textLines($('#notep'),pc),5))}
 function openEditor(t){T=t;S=freshState(T,S);renderTabs();open=true;$('#editor').classList.add('open');sizePreview();renderPanel();playing=true;restart()}
 addEventListener('pointerdown',()=>ensureAC(),{once:true});
 
@@ -629,7 +586,6 @@ function frame(now){
   if(!exporting&&fr%2===0)drawCards(now);   // card previews at half rate; paused while a video is being recorded
 }
 
-document.fonts.load('500 24px "Noto Sans KR"','가나다').catch(()=>{}).then(()=>document.fonts.ready).then(initScratch);
 Promise.all(['500 40px "Inter Tight"','800 40px "Inter Tight"','40px "Instrument Serif"','40px "Bebas Neue"','700 40px Caveat','40px VT323','500 40px "DM Mono"','40px Galmuri11'].map(f=>document.fonts.load(f,'aA1').catch(()=>{}))).then(async()=>{
   // 예시 사진: Unsplash (Unsplash License, 무료 사용 가능)
   const SF=['seoul','gyeongbokgung','jeju','tokyo','bangkok','paris-eiffel','paris-cafe','newyork'];
