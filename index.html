@@ -41,9 +41,11 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(-
 @media(max-width:900px){.pv{position:static}}
 .pv canvas{display:block;width:auto;height:auto;max-width:100%;max-height:70vh;margin:0 auto;background:#000}
 .ctl{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:12px;font:12px var(--px)}
-.ctl .sk{display:grid;place-items:center;padding:0}
-.ctl .sk svg{width:34px;height:34px;display:block}
-.ctl .bar{flex:0 1 220px;height:24px;position:relative;cursor:pointer;touch-action:none}
+.ctl .sq{flex:none;display:grid;place-items:center;padding:0}
+.ctl .sk svg{width:30px;height:30px;display:block}
+#ptime{flex:none;white-space:nowrap}
+@media(max-width:520px){.ctl{gap:6px}.ctl .sq{width:34px;height:34px;font-size:12px}.ctl .sk svg{width:24px;height:24px}#ptime{font-size:11px}}
+.ctl .bar{flex:1 1 auto;max-width:220px;min-width:40px;margin:0 6px;height:24px;position:relative;cursor:pointer;touch-action:none}
 .ctl .bar::before{content:"";position:absolute;left:0;right:0;top:9px;height:6px;background:#0001}
 .ctl .bar i{position:absolute;left:0;top:9px;height:6px;background:var(--blue)}
 .ctl .bar i::after{content:"";position:absolute;right:-6px;top:-4px;width:12px;height:14px;background:var(--ink)}
@@ -101,9 +103,9 @@ footer{margin:80px 24px 0;padding:24px 0 40px;border-top:1.5px solid var(--ink);
   <div class="pv">
     <canvas id="pv" width="720" height="540"></canvas>
     <div class="ctl">
-      <button class="sq sk" id="rw" aria-label="3초 뒤로"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 5A11 11 0 1 1 6.47 10.5"/><path d="M19.5 1.8 16 5l3.5 3.2"/><text x="16" y="19.6" text-anchor="middle" font-size="9.5" font-weight="700" font-family="Inter Tight, sans-serif" fill="currentColor" stroke="none">3s</text></svg></button>
+      <button class="sq sk" id="rw" aria-label="3초 뒤로"><svg viewBox="1 -0.6 30 30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 5A11 11 0 1 1 6.47 10.5"/><path d="M19.5 1.8 16 5l3.5 3.2"/><text x="16" y="19.6" text-anchor="middle" font-size="9.5" font-weight="700" font-family="Inter Tight, sans-serif" fill="currentColor" stroke="none">3s</text></svg></button>
       <button class="sq" id="pp" aria-label="일시정지">❚❚</button>
-      <button class="sq sk" id="ff" aria-label="3초 앞으로"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="matrix(-1 0 0 1 32 0)"><path d="M16 5A11 11 0 1 1 6.47 10.5"/><path d="M19.5 1.8 16 5l3.5 3.2"/></g><text x="16" y="19.6" text-anchor="middle" font-size="9.5" font-weight="700" font-family="Inter Tight, sans-serif" fill="currentColor" stroke="none">3s</text></svg></button>
+      <button class="sq sk" id="ff" aria-label="3초 앞으로"><svg viewBox="1 -0.6 30 30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="matrix(-1 0 0 1 32 0)"><path d="M16 5A11 11 0 1 1 6.47 10.5"/><path d="M19.5 1.8 16 5l3.5 3.2"/></g><text x="16" y="19.6" text-anchor="middle" font-size="9.5" font-weight="700" font-family="Inter Tight, sans-serif" fill="currentColor" stroke="none">3s</text></svg></button>
       <div class="bar" id="seek" role="slider" tabindex="0" aria-label="재생 위치"><i id="pbar"></i></div>
       <span id="ptime">0.0 / 0.0초</span>
     </div>
