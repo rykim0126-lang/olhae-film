@@ -15,8 +15,10 @@
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--kr);overflow-x:clip;word-break:keep-all;overflow-wrap:anywhere}
 button{font:inherit;color:inherit}
 button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
-.top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:16px 24px;font:13px var(--px)}
-.logo{font:26px/1 var(--disp);margin-right:auto;letter-spacing:-.01em}
+.top{display:flex;align-items:flex-start;gap:10px;padding:16px 24px;font:13px var(--px)}
+.brand{display:flex;flex-direction:column;align-items:flex-start;gap:6px;margin-right:auto}
+.logo{font:26px/1 var(--disp);letter-spacing:-.01em}
+.tagline{line-height:1.2;opacity:.85}
 .chip{font:13px var(--px);border:1.5px solid var(--ink);background:transparent;padding:8px 12px;cursor:pointer;min-height:40px}
 .chip.on{background:var(--ink);color:var(--bg)}
 .head{font:clamp(40px,6.5vw,88px)/1.05 var(--disp);margin:16px 24px 0;letter-spacing:-.02em}
@@ -129,9 +131,8 @@ footer{margin:80px 24px 0;padding:24px 0 40px;border-top:1.5px solid var(--ink);
 </head>
 <body>
 <header class="top">
-  <div class="logo">여행필름</div>
+  <div class="brand"><div class="logo">여행필름</div><span class="tagline">사진만 넣으면 끝나는 올해 영상</span></div>
   <button class="chip" id="snd">♪ 소리 끔</button>
-  <span>사진만 넣으면 끝나는 올해 영상</span>
 </header>
 
 
