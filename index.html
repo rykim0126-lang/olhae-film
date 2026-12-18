@@ -35,6 +35,41 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(-
 .tab b{display:block;font:22px/1.2 var(--disp)}.tab span{font:12px var(--px);opacity:.75}
 .tab.on{background:var(--ink);color:var(--bg)}
 @media(max-width:520px){.tabs{flex-wrap:nowrap;gap:8px;margin:16px 24px 0}.tab{flex:1 1 0;min-width:0;min-height:0;padding:8px 10px}.tab b{font-size:17px}.tab span{display:block;font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
+/* hero: sliding word strip with tape to rub off */
+.strip{display:flex;align-items:center;margin:28px 24px 0;font:500 clamp(28px,9.4vw,200px)/1 "Inter Tight","Noto Sans KR",sans-serif;letter-spacing:-.05em;user-select:none;-webkit-user-select:none}
+@media(min-width:900px){.strip{font-size:min(10.5vw,200px);margin-top:20px}}
+.strip .w{position:relative;flex:none;padding:0 .03em;white-space:nowrap}
+.strip .w.r{color:#4FB0B3}
+.strip .w .t{display:inline-block;font-size:.84em;transform:scaleY(1.42);letter-spacing:-.06em}
+.strip .band{position:relative;flex:1 1 auto;min-width:3.4em;height:1.15em;background:#fff;margin:0 .1em}
+.strip .look{position:absolute;top:0;bottom:0;left:0;display:grid;place-items:center;width:max-content;white-space:nowrap;padding:0 .2em .05em;background:#fff;border:1px solid #0002;box-shadow:0 1px 4px #0001;animation:look 3.4s infinite}
+/* measured from the reference: 10 fixed spots, one hop every 0.129s, 0.667s rest at each end, 3.4s round trip */
+@keyframes look{0%{left:0;transform:translateX(0);animation-timing-function:steps(1,end)}19.62%{left:11.111%;transform:translateX(-11.111%);animation-timing-function:steps(8,end)}49.97%{left:100%;transform:translateX(-100%);animation-timing-function:steps(1,end)}69.59%{left:88.889%;transform:translateX(-88.889%);animation-timing-function:steps(8,end)}100%{left:0;transform:translateX(0)}}
+.scratch{position:absolute;touch-action:pan-y;cursor:grab;transition:opacity .5s}
+.scratch.gone{opacity:0;pointer-events:none}
+/* hero: pencil-scribbled note */
+.note{margin:30px 24px 0}
+.paper{position:relative;background:#fff;padding:clamp(18px,3vw,44px)}
+.paper p{margin:0;font:400 clamp(17px,2.15vw,32px)/1.45 var(--kr);letter-spacing:-.02em;color:#222}
+.paper .scratch{inset:0;width:100%;height:100%}
+.hint{font:12px var(--px);opacity:.6;margin:10px 2px 0}
+/* template cards with live previews */
+.picks{margin:44px 24px 0}
+.pick-h{font:500 clamp(34px,6vw,96px)/1.05 "Inter Tight","Noto Sans KR",sans-serif;letter-spacing:-.06em;margin:0 0 18px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:24px}
+.card{display:block;width:100%;text-align:left;background:none;border:0;padding:0;cursor:pointer;color:inherit;font:inherit}
+.card .pvw{display:block;width:100%;aspect-ratio:4/3;height:auto;background:#111;outline:3px solid transparent;outline-offset:4px;transition:outline-color .2s,transform .25s,box-shadow .25s}
+@media(hover:hover){.card:hover .pvw{transform:translateY(-6px);box-shadow:0 16px 30px #0003}}
+.card.on .pvw{outline-color:var(--ink)}
+.card .meta{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-top:14px}
+.card b{display:block;font:500 clamp(30px,3.3vw,48px)/1.05 "Inter Tight","Noto Sans KR",sans-serif;letter-spacing:-.06em}
+.card .sub{display:block;font:12px var(--px);opacity:.7;margin-top:6px}
+.card .cnt{flex:none;text-align:center;font:11px var(--px);opacity:.85}
+.card .cnt canvas{display:block;width:64px;height:46px;margin-bottom:4px}
+.card p{margin:8px 0 0;font-size:14px;line-height:1.5;opacity:.85}
+.card .go{display:inline-block;margin-top:10px;font:12px var(--px);border:1.5px solid var(--ink);padding:5px 10px}
+.card.on .go{background:var(--ink);color:var(--bg)}
+@media(prefers-reduced-motion:reduce){.strip .look{animation:none}}
 #editor{display:none;background:#fff;margin:16px 24px 0;padding:clamp(16px,2.4vw,32px)}
 #editor.open{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:36px}
 @media(max-width:900px){#editor.open{grid-template-columns:minmax(0,1fr)}}
@@ -107,8 +142,23 @@ footer{margin:80px 24px 0;padding:24px 0 40px;border-top:1.5px solid var(--ink);
 </header>
 
 
-<h1 class="head">2026년, 어디 다녀왔어요?</h1>
-<nav class="tabs" id="tabs" aria-label="템플릿 고르기"></nav>
+<h1 class="strip" aria-label="추억, 2026 Recap">
+  <span class="w l" aria-hidden="true"><span class="t">추억,</span></span>
+  <span class="band" aria-hidden="true"><span class="look">2026</span></span>
+  <span class="w r" aria-hidden="true"><span class="t">Recap</span></span>
+</h1>
+
+<section class="note" aria-label="만든 사람의 한마디">
+  <div class="paper">
+    <p id="notep">타임라인 붙잡고 한 컷 한 컷 편집하면 반나절 순삭이잖아. 그래서 템플릿 만들어 뒀어. 사진만 툭 넣으면 2026 Recap 완료. 돈 안 받아 — 부담 없이 가지고 놀아.</p>
+    <canvas class="scratch" data-kind="pencil" aria-hidden="true"></canvas>
+  </div>
+  <p class="hint">연필 자국 문질러서 지워 봐 — 손가락으로 쓱쓱</p>
+</section>
+
+<section class="picks" aria-label="템플릿 고르기">
+  <div class="cards" id="tabs"></div>
+</section>
 
 <section id="editor" aria-label="편집기">
   <div class="pv">
@@ -241,7 +291,7 @@ const LAND='#C6E7A3',ROUTE='#FF7EB6',M_TR=1.4,M_HOLD=1.3,M_IN=2.2,mPP=S=>Math.ma
 function mapPlan(S){const G=mapGroups(S),pp=mPP(S);let t=M_IN;G.forEach((g,i)=>{g.t0=t;g.tr=i?M_TR:0;g.ps=t+g.tr;g.pe=g.ps+g.ph.length*pp;t=g.pe});return{G,end:t,pp}}
 
 const TPL=[
-{id:'map',name:'여행 지도',sub:'2026에 다녀온 곳',count:8,unit:'곳',desc:'지도를 따라 여행지에서 여행지로 날아가고, 도착할 때마다 그곳 사진이 펼쳐져요.',
+{id:'map',name:'여행 지도',sub:'2026 발도장 투어',hook:'다녀온 도시마다 핀 콕. 지도 위를 휙휙 날아다니면서 도착할 때마다 그 동네 사진이 촤르륵.',cntU:'도시',count:8,unit:'곳',desc:'지도를 따라 여행지에서 여행지로 날아가고, 도착할 때마다 그곳 사진이 펼쳐져요.',
  title:'my 2026',last:'travel map',bg:'#8FD0F5',fg:'#ffffff',font:'stretch',lab:'on',
  dur:S=>mapPlan(S).end+3.2,
  draw(c,W,H,t,S){
@@ -285,7 +335,7 @@ const TPL=[
    c.globalAlpha=1}
   if(!G.length)txt(c,S,'type a city under your photos',W/2,H*.82,L*.05,{font:'pixel',max:W*.9,color:'#111'});
  }},
-{id:'recap',name:'액자 리캡',sub:'my 2026 in pictures',count:8,unit:'장',desc:'사진이 화면을 채웠다가 다음 사진 속 작은 액자로 툭툭 줄어들며, 액자 속 액자로 겹겹이 이어져요.',
+{id:'recap',name:'액자 리캡',sub:'2026, 한 장씩 박제',hook:'사진이 다음 사진 속 액자로 툭툭 빨려 들어가. 액자 속 액자 속 액자, 끝까지 쌓이는 맛.',cntU:'장',count:8,unit:'장',desc:'사진이 화면을 채웠다가 다음 사진 속 작은 액자로 툭툭 줄어들며, 액자 속 액자로 겹겹이 이어져요.',
  title:'my 2026',last:'in pictures',bg:'#111111',fg:'#ffffff',font:'plain',lab:'off',pace:1.384,
  dur:S=>recTicks(S.photos.length)*recTick(S),
  draw(c,W,H,t,S){
@@ -412,8 +462,54 @@ let open=false,T=null,S=null,playing=true,pt0=0,pOff=0,exporting=false,expCv=nul
 const pv=$('#pv'),pc=pv.getContext('2d');
 function sizePreview(){const[w,h]=SIZES[S.fmt];pv.width=w/2;pv.height=h/2}
 function restart(){pt0=performance.now();pOff=0;if(sound&&!exporting)music.start(S.track)}
-function renderTabs(){$('#tabs').innerHTML=TPL.map((x,i)=>`<button class="tab${x===T?' on':''}" data-t="${i}"><b>${esc(x.name)}</b><span>${esc(x.sub)}</span></button>`).join('')}
-$('#tabs').onclick=e=>{const b=e.target.closest('[data-t]');if(b&&!exporting&&TPL[+b.dataset.t]!==T)openEditor(TPL[+b.dataset.t])};
+/* ---------- template cards: each plays its own sample preview on a loop ---------- */
+let CARDS=[];
+const DIG=['111101101101111','010110010010111','111001111100111','111001111001111','101101111001001','111100111001111','111100111101111','111001001001001','111101111101111','111101111001111'];
+function drawDigits(cv,n){const c=cv.getContext('2d'),u=cv.height/5;c.clearRect(0,0,cv.width,cv.height);c.fillStyle='#111';
+  [...pad(Math.min(99,n))].forEach((ch,j)=>{const b=DIG[+ch];for(let i=0;i<15;i++)if(b[i]==='1'){const x=j*4*u+(i%3)*u,y=Math.floor(i/3)*u;c.beginPath();c.roundRect(x+u*.07,y+u*.07,u*.86,u*.86,u*.14);c.fill()}})}
+function cardCount(k,t){const S=k.S;
+  if(k.T.id==='map')return mapPlan(S).G.filter(g=>t>=g.ps).length;
+  const q=Math.floor(t/recTick(S)+1e-6);if(q<1)return 1;return Math.min(S.photos.length,1+Math.floor((q-1)/9)+((q-1)%9>=7?1:0))}
+function renderTabs(){
+  if(!CARDS.length){
+    $('#tabs').innerHTML=TPL.map((x,i)=>`<button class="card" data-t="${i}" aria-label="${esc(x.name)} 템플릿으로 만들기"><canvas class="pvw" width="720" height="540" aria-hidden="true"></canvas>
+      <span class="meta"><span><b>${esc(x.name)}</b><span class="sub">${esc(x.sub)}</span></span><span class="cnt" aria-hidden="true"><canvas width="168" height="120"></canvas>${esc(x.cntU)}</span></span>
+      <p>${esc(x.hook)}</p><span class="go"></span></button>`).join('');
+    const io=new IntersectionObserver(es=>es.forEach(e=>{const k=CARDS.find(k=>k.el===e.target);if(k)k.vis=e.isIntersecting}));
+    CARDS=[...$('#tabs').children].map((el,i)=>{const k={el,T:TPL[i],S:freshState(TPL[i]),c:el.querySelector('.pvw').getContext('2d'),d:el.querySelector('.cnt canvas'),t0:performance.now()-i*1300,n:-1,vis:true};io.observe(el);return k})}
+  CARDS.forEach(k=>{const on=k.T===T;k.el.classList.toggle('on',on);k.el.querySelector('.go').textContent=on?'지금 편집 중 ↓':'이걸로 만들기 →'})}
+function drawCards(now){CARDS.forEach(k=>{if(!k.vis)return;const d=k.T.dur(k.S),t=((now-k.t0)/1000%d+d)%d;
+  k.c.setTransform(.5,0,0,.5,0,0);k.T.draw(k.c,1440,1080,t,k.S);const n=cardCount(k,t);if(n!==k.n){k.n=n;drawDigits(k.d,n)}})}
+$('#tabs').onclick=e=>{const b=e.target.closest('[data-t]');if(!b||exporting)return;if(TPL[+b.dataset.t]!==T)openEditor(TPL[+b.dataset.t]);
+  $('#editor').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'})};
+
+/* ---------- rub-off layers (tape over the hero words, pencil over the note) ---------- */
+function drawPencil(c,w,h,lines,seed){const r=rng(seed);c.lineCap='round';c.lineJoin='round';
+  lines.forEach(L=>{const cy=L.top+L.height/2;
+    for(let pass=0;pass<4;pass++){const amp=L.height*(.34+pass*.05);c.strokeStyle=`rgba(${55+r()*30|0},${55+r()*30|0},${60+r()*30|0},${.55+r()*.3})`;c.lineWidth=1.1+r()*1;
+      c.beginPath();let x=L.left-6+r()*4,up=pass%2?1:-1;c.moveTo(x,cy);
+      while(x<L.right+6){x+=2.5+r()*4.5;up=-up;c.lineTo(x,cy+up*amp*(.55+r()*.55)+(r()-.5)*3)}c.stroke()}
+    for(let k=0;k<L.width/70;k++){const x=L.left+r()*L.width,y=L.top+L.height*(.75+r()*.35),rr=2.5+r()*4.5;c.lineWidth=.9;c.strokeStyle='rgba(70,70,75,.7)';c.beginPath();c.ellipse(x,y,rr,rr*.75,r()*3,0,7);c.stroke()}})}
+function textLines(p,base){const rg=document.createRange();rg.selectNodeContents(p);const rs=[...rg.getClientRects()],B=base.getBoundingClientRect(),out=[];
+  rs.forEach(q=>{const L=out.find(o=>Math.abs(o.top-(q.top-B.top))<q.height/2);if(L){L.left=Math.min(L.left,q.left-B.left);L.right=Math.max(L.right,q.right-B.left);L.width=L.right-L.left}
+    else out.push({left:q.left-B.left,right:q.right-B.left,width:q.width,top:q.top-B.top,height:q.height})});return out}
+function scratchLayer(cv,paint){
+  const GX=18,GY=6;let ctx,grid,hit=0,last=null,done=false,wNow=0;
+  const setup=()=>{if(done||hit)return;const r=cv.getBoundingClientRect();if(!r.width||Math.abs(r.width-wNow)<2)return;wNow=r.width;
+    const d=Math.min(2,devicePixelRatio||1);cv.width=Math.round(r.width*d);cv.height=Math.round(r.height*d);ctx=cv.getContext('2d');ctx.setTransform(d,0,0,d,0,0);paint(ctx,r.width,r.height);grid=new Uint8Array(GX*GY)};
+  const rub=(x,y,R)=>{ctx.globalCompositeOperation='destination-out';ctx.lineCap='round';ctx.lineWidth=R*2;ctx.beginPath();
+    if(last){ctx.moveTo(last[0],last[1]);ctx.lineTo(x,y);ctx.stroke()}else{ctx.arc(x,y,R,0,7);ctx.fill()}
+    const r=cv.getBoundingClientRect(),[ax,ay]=last||[x,y],n=Math.max(1,Math.ceil(Math.hypot(x-ax,y-ay)/(R/2)));
+    for(let s=0;s<=n;s++){const px=ax+(x-ax)*s/n,py=ay+(y-ay)*s/n;
+      for(let gy=0;gy<GY;gy++)for(let gx=0;gx<GX;gx++){const i=gy*GX+gx;if(grid[i])continue;const cx=(gx+.5)*r.width/GX,cy=(gy+.5)*r.height/GY;if(Math.hypot(cx-px,cy-py)<R){grid[i]=1;hit++}}}
+    last=[x,y];if(hit>GX*GY*.55){done=true;cv.classList.add('gone');setTimeout(()=>{freeCanvas(cv);cv.remove()},600)}};
+  const at=e=>{if(done||!ctx)return;const r=cv.getBoundingClientRect();rub(e.clientX-r.left,e.clientY-r.top,Math.max(14,Math.min(r.height*.32,30)))};
+  cv.onpointerdown=e=>{last=null;at(e)};
+  cv.onpointermove=e=>{if(e.pointerType==='mouse'||e.pressure>0||e.buttons)at(e)};   // a mouse rubs just by moving over it
+  cv.onpointerleave=cv.onpointerup=cv.onpointercancel=()=>{last=null};
+  setup();addEventListener('resize',setup)}
+function initScratch(){
+  const pc=document.querySelector('.paper .scratch');scratchLayer(pc,(c,w,h)=>drawPencil(c,w,h,textLines($('#notep'),pc),5))}
 function openEditor(t){T=t;S=freshState(T,S);renderTabs();open=true;$('#editor').classList.add('open');sizePreview();renderPanel();playing=true;restart()}
 addEventListener('pointerdown',()=>ensureAC(),{once:true});
 
@@ -529,8 +625,10 @@ function frame(now){
   if(open&&!exporting){const d=T.dur(S);let t=playing&&!seeking?(now-pt0)/1000:pOff;if(seeking)pt0=now-pOff*1000;if(playing&&t>=d){restart();t=0}if(playing)pOff=t;
     pc.setTransform(.5,0,0,.5,0,0);const[w,h]=SIZES[S.fmt];T.draw(pc,w,h,t,S);$('#pbar').style.width=(t/d*100)+'%';$('#ptime').textContent=`${t.toFixed(1)} / ${d.toFixed(1)}초`;sb.setAttribute('aria-valuenow',t.toFixed(1));sb.setAttribute('aria-valuemax',d.toFixed(1))}
   else if(open&&exporting){const d=T.dur(S);if(fr%3===0){pc.setTransform(1,0,0,1,0,0);pc.drawImage(expCv,0,0,pv.width,pv.height)}$('#pbar').style.width=(pOff/d*100)+'%'}
+  if(!exporting&&fr%2===0)drawCards(now);   // card previews at half rate; paused while a video is being recorded
 }
 
+document.fonts.load('500 24px "Noto Sans KR"','가나다').catch(()=>{}).then(()=>document.fonts.ready).then(initScratch);
 Promise.all(['500 40px "Inter Tight"','800 40px "Inter Tight"','40px "Instrument Serif"','40px "Bebas Neue"','700 40px Caveat','40px VT323','500 40px "DM Mono"','40px Galmuri11'].map(f=>document.fonts.load(f,'aA1').catch(()=>{}))).then(async()=>{
   // 예시 사진: Unsplash (Unsplash License, 무료 사용 가능)
   const SF=['seoul','gyeongbokgung','jeju','tokyo','bangkok','paris-eiffel','paris-cafe','newyork'];
