@@ -54,6 +54,8 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(-
 .back{font:13px var(--px);background:none;border:0;padding:8px 0;cursor:pointer;text-decoration:underline}
 .ttl{font:clamp(40px,4.5vw,60px)/1.05 var(--disp);margin:4px 0 2px}
 .lab{font:12px var(--px);margin:24px 0 8px;opacity:.75}
+.photolab{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px}
+.safe{color:#777}
 .help{font-size:14px;margin:0 0 10px;opacity:.8}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .sw{width:40px;height:40px;border:1.5px solid #0002;cursor:pointer;padding:0}
@@ -413,7 +415,7 @@ function renderPanel(){
   const modes=LABMODES;
   $('#panel').innerHTML=`
   <h3 class="ttl">${esc(T.name)}</h3>
-  <div class="lab">내 사진</div>
+  <div class="lab photolab"><span>내 사진</span><span class="safe">🔒 안심하세요 · 사진은 서버로 보내지 않고 이 기기 안에서만 처리돼요</span></div>
   <p class="help">${T.id==='recap'?'사진이 순서대로 화면을 채웠다가 다음 사진 속 작은 액자로 툭툭 줄어들어요. 10~15장이 좋아요. 사진을 꾹 눌러 끌면 순서가 바뀌어요.':T.id==='map'?'여행마다 첫 사진 아래에 도시 이름을 적어요. 그다음 사진들은 새 도시가 나올 때까지 같은 여행으로 묶여요. 목록에 없는 곳은 37.5, 127.0 처럼 위도, 경도로 적어요.':T.count+'장 추천 — 사진을 꾹 눌러 끌면 순서가 바뀌고, 사진 아래 글자를 눌러 고쳐요.'}</p><p class="help" id="miss" style="color:#D62828"></p>
   <div class="photos" id="photos">${S.photos.map((p,i)=>`<div class="ph" data-i="${i}"><img src="${p.thumb}" alt="" draggable="false">${p.sample?'<span class="tag">샘플</span>':''}<button class="x" data-x="${i}" aria-label="빼기">✕</button>${T.id==='recap'?'':`<input type="text" data-l="${i}" value="${esc(p.label)}"${T.id==='map'?' list="cities" placeholder="같은 곳"':''} aria-label="${i+1}번째 글자">`}</div>`).join('')}
 
