@@ -123,6 +123,11 @@ input[type=range]{width:100%;accent-color:var(--blue)}
 .track.on{background:var(--ink);color:var(--bg)}
 .make{background:var(--blue);color:#fff;font:22px var(--disp);padding:16px 30px;border:0;cursor:pointer;margin-top:28px}
 .make:disabled{opacity:.5;cursor:wait}
+/* while a video is being made: the button turns orange and fills up like a progress bar */
+.make.busy,.make.busy:disabled{opacity:1;cursor:progress;color:#111;background:linear-gradient(90deg,var(--red) var(--p,0%),#FFC3B3 var(--p,0%));animation:makepulse 1s ease-in-out infinite alternate}
+@keyframes makepulse{from{box-shadow:0 0 0 0 #FF5A3600}to{box-shadow:0 0 0 6px #FF5A3655}}
+.dl.saving{background:var(--red);color:#111}
+@media(prefers-reduced-motion:reduce){.make.busy{animation:none}}
 .out{font:13px var(--px);margin-top:10px}
 .done{margin-top:16px;display:none}
 .done.show{display:block}
@@ -534,6 +539,7 @@ function bindPanel(){
   $('#file').onchange=e=>addPhotos(e.target.files);
   $('#mfile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{ensureAC();fileBuf=await AC.decodeAudioData(await f.arrayBuffer());fileName=f.name;S.track='file'}catch(err){fileName='';alertOut('이 음악 파일은 읽을 수 없어요. mp3나 wav로 넣어주세요.');return}renderPanel();restart()};
   P.querySelectorAll('.ph img').forEach(img=>{img.onpointerdown=e=>photoPress(e,img.closest('.ph'));img.oncontextmenu=e=>e.preventDefault()})}
+function makeBusy(txt,p){const b=$('#make');if(!b)return;if(txt==null){b.classList.remove('busy');b.style.removeProperty('--p');return}b.classList.add('busy');b.textContent=txt;if(p!=null)b.style.setProperty('--p',p+'%')}
 function alertOut(m){const o=$('#out');if(o)o.textContent=m}
 
 let adding=null;   // {done,total} while photos are being read: the + tile shows progress
@@ -566,20 +572,21 @@ sb.onpointerup=sb.onpointercancel=e=>{if(!seeking)return;seeking=false;seek(posA
 sb.onkeydown=e=>{const k={ArrowLeft:-3,ArrowRight:3}[e.key];if(k){e.preventDefault();seek(pOff+k)}};
 
 async function exportVideo(){
-  if(exporting)return;if(!S.photos.length){alertOut('사진을 먼저 넣어주세요. ＋ 칸을 눌러 추가할 수 있어요.');return}ensureAC();exporting=true;const btn=$('#make');btn.disabled=true;btn.textContent='만드는 중…';$('#done').className='done';
+  if(exporting)return;if(!S.photos.length){alertOut('사진을 먼저 넣어주세요. ＋ 칸을 눌러 추가할 수 있어요.');return}ensureAC();exporting=true;const btn=$('#make');btn.disabled=true;makeBusy('만드는 중… 0%',0);$('#done').className='done';
   const[w,h]=SIZES[S.fmt],cv=expCv=document.createElement('canvas');cv.width=w;cv.height=h;const cx=cv.getContext('2d'),d=T.dur(S);
   try{await AC.resume()}catch(e){}
   const stream=cv.captureStream(30);if(S.track!=='none'&&AC.state==='running'&&(S.track!=='file'||fileBuf))recDest.stream.getAudioTracks().forEach(t=>stream.addTrack(t));
   const mime=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm'].find(m=>window.MediaRecorder&&MediaRecorder.isTypeSupported(m));
-  if(!mime){alertOut('이 브라우저는 영상 녹화를 지원하지 않아요. 크롬이나 사파리 최신 버전에서 열어주세요.');exporting=false;freeCanvas(cv);expCv=null;btn.disabled=false;btn.textContent='영상 만들기';return}
+  if(!mime){alertOut('이 브라우저는 영상 녹화를 지원하지 않아요. 크롬이나 사파리 최신 버전에서 열어주세요.');exporting=false;freeCanvas(cv);expCv=null;makeBusy(null);btn.disabled=false;btn.textContent='영상 만들기';return}
   const rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:12e6}),chunks=[];rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);const stopped=new Promise(r=>rec.onstop=r);
-  T.draw(cx,w,h,0,S);rec.start(250);music.start(S.track);const t0=performance.now();
-  await new Promise(res=>{const step=()=>{const t=(performance.now()-t0)/1000;T.draw(cx,w,h,Math.min(t,d),S);pOff=Math.min(t,d);alertOut(`녹화 중 ${Math.min(100,Math.round(t/d*100))}% — 이 탭을 띄워둔 채로 기다려주세요`);if(t>=d+.15)res();else requestAnimationFrame(step)};requestAnimationFrame(step)});
-  rec.stop();await stopped;music.stop();
+  let lastPct=0;T.draw(cx,w,h,0,S);rec.start(250);music.start(S.track);const t0=performance.now();
+  await new Promise(res=>{const step=()=>{const t=(performance.now()-t0)/1000;T.draw(cx,w,h,Math.min(t,d),S);pOff=Math.min(t,d);const pct=Math.min(100,Math.round(t/d*100));if(pct!==lastPct){lastPct=pct;makeBusy(`만드는 중… ${pct}%`,pct)}alertOut(`녹화 중 ${pct}% — 이 탭을 띄워둔 채로 기다려주세요`);if(t>=d+.15)res();else requestAnimationFrame(step)};requestAnimationFrame(step)});
+  makeBusy('영상 마무리 중…',100);rec.stop();await stopped;music.stop();
   const type=mime.split(';')[0],blob=new Blob(chunks,{type}),ext=type.includes('mp4')?'mp4':'webm',url=URL.createObjectURL(blob);
   $('#done').innerHTML=`<video src="${url}" controls playsinline></video><a class="dl" href="${url}" download="여행필름-2026-${T.id}.${ext}">영상 저장하기 (.${ext})</a><p class="help" style="margin-top:8px">아이폰은 영상을 길게 눌러 ‘사진에 저장’도 돼요.</p>`;
+  const dl=$('#done .dl');dl.onclick=()=>{dl.classList.add('saving');dl.textContent='저장 시작했어요 ✓';setTimeout(()=>{dl.classList.remove('saving');dl.textContent=`영상 저장하기 (.${ext})`},3000)};
   $('#done').className='done show';alertOut(`완성! ${w}×${h} · ${Math.round(d)}초 · ${(blob.size/1048576).toFixed(1)}MB`);
-  exporting=false;btn.disabled=false;btn.textContent='다시 만들기';if(expCv){freeCanvas(expCv);expCv=null}restart()}
+  exporting=false;makeBusy(null);const b2=$('#make');if(b2){b2.disabled=false;b2.textContent='다시 만들기'}if(expCv){freeCanvas(expCv);expCv=null}restart()}
 
 /* ---------- main loop ---------- */
 let fr=0;
