@@ -145,6 +145,7 @@ input[type=range]{width:100%;accent-color:var(--blue)}
 footer{margin:80px 24px 0;padding:24px 0 40px;border-top:1.5px solid var(--ink);display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;font:13px var(--px)}
 </style>
 <!-- Vercel Web Analytics: page views only (no cookies); photos never leave the device -->
+<script>window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)}</script>
 <script defer src="/_vercel/insights/script.js"></script>
 </head>
 <body>
@@ -614,34 +615,38 @@ sb.onpointermove=e=>{if(seeking)seek(posAt(e),true)};
 sb.onpointerup=sb.onpointercancel=e=>{if(!seeking)return;seeking=false;seek(posAt(e))};
 sb.onkeydown=e=>{const k={ArrowLeft:-3,ArrowRight:3}[e.key];if(k){e.preventDefault();seek(pOff+k)}};
 
+// count finished / failed videos in Vercel Web Analytics as virtual page views (custom events need a paid plan).
+// Only the template and a failure kind are sent: nothing about the person or their photos.
+function countExport(path){try{window.va('pageview',{route:path,path})}catch(e){}}
+const expFail=(code,msg)=>Object.assign(new Error(msg),{code});
 async function exportVideo(){
   if(exporting)return;if(!S.photos.length){alertOut('사진을 먼저 넣어주세요. ＋ 칸을 눌러 추가할 수 있어요.');return}
   ensureAC();exporting=true;const btn=$('#make');btn.disabled=true;makeBusy('만드는 중… 0%',0);$('#done').className='done';
   let rec=null,ok=false;
   try{
    const[w,h]=SIZES[S.fmt],cv=expCv=document.createElement('canvas');cv.width=w;cv.height=h;const cx=cv.getContext('2d'),d=T.dur(S);
-   if(!cx)throw new Error('기기 메모리가 부족해요. 다른 탭이나 앱을 닫고 다시 해 주세요.');
+   if(!cx)throw expFail('memory','기기 메모리가 부족해요. 다른 탭이나 앱을 닫고 다시 해 주세요.');
    try{await Promise.race([AC.resume(),new Promise(r=>setTimeout(r,800))])}catch(e){}   // a stuck audio unlock must not block the video
    const stream=cv.captureStream(30);if(S.track!=='none'&&AC.state==='running'&&(S.track!=='file'||fileBuf))recDest.stream.getAudioTracks().forEach(t=>stream.addTrack(t));
    const mime=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm'].find(m=>window.MediaRecorder&&MediaRecorder.isTypeSupported(m));
-   if(!mime)throw new Error('이 브라우저는 영상 녹화를 지원하지 않아요. 크롬이나 사파리 최신 버전에서 열어주세요.');
+   if(!mime)throw expFail('unsupported','이 브라우저는 영상 녹화를 지원하지 않아요. 크롬이나 사파리 최신 버전에서 열어주세요.');
    rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:12e6});const chunks=[];rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);
    let recErr=null;const stopped=new Promise(r=>{rec.onstop=r;rec.onerror=e=>{recErr=e.error||e;r()}});
    let lastPct=0;T.draw(cx,w,h,0,S);rec.start(250);music.start(S.track);const t0=performance.now();
    await new Promise((res,rej)=>{const step=()=>{try{
-     if(recErr)throw new Error('녹화가 중간에 멈췄어요');
+     if(recErr)throw expFail('stopped','녹화가 중간에 멈췄어요');
      const t=(performance.now()-t0)/1000;T.draw(cx,w,h,Math.min(t,d),S);pOff=Math.min(t,d);const pct=Math.min(100,Math.round(t/d*100));
      if(pct!==lastPct){lastPct=pct;makeBusy(`만드는 중… ${pct}%`,pct)}alertOut(`녹화 중 ${pct}% — 이 탭을 띄워둔 채로 기다려주세요`);
      if(t>=d+.15)res();else requestAnimationFrame(step)}catch(e){rej(e)}};requestAnimationFrame(step)});
    makeBusy('영상 마무리 중…',100);if(rec.state!=='inactive')rec.stop();await Promise.race([stopped,new Promise(r=>setTimeout(r,5000))]);music.stop();
-   if(!chunks.length)throw new Error(recErr?'녹화가 중간에 멈췄어요':'녹화된 내용이 없어요');
+   if(!chunks.length)throw recErr?expFail('stopped','녹화가 중간에 멈췄어요'):expFail('empty','녹화된 내용이 없어요');
    const type=mime.split(';')[0],blob=new Blob(chunks,{type}),ext=type.includes('mp4')?'mp4':'webm',url=URL.createObjectURL(blob);
    $('#done').innerHTML=`<video src="${url}" controls playsinline></video><a class="dl" href="${url}" download="여행필름-2026-${T.id}.${ext}">영상 저장하기 (.${ext})</a><p class="help" style="margin-top:8px">아이폰은 영상을 길게 눌러 ‘사진에 저장’도 돼요.</p>`;
    const dl=$('#done .dl');dl.onclick=()=>{dl.classList.add('saving');dl.textContent='저장 시작했어요 ✓';setTimeout(()=>{dl.classList.remove('saving');dl.textContent=`영상 저장하기 (.${ext})`},3000)};
-   $('#done').className='done show';alertOut(`완성! ${w}×${h} · ${Math.round(d)}초 · ${(blob.size/1048576).toFixed(1)}MB`);ok=true;
+   $('#done').className='done show';alertOut(`완성! ${w}×${h} · ${Math.round(d)}초 · ${(blob.size/1048576).toFixed(1)}MB`);ok=true;countExport(`/_made/${T.id}`);
   }catch(e){
    console.error(e);try{if(rec&&rec.state!=='inactive')rec.stop()}catch(_){}music.stop();
-   alertOut('영상을 못 만들었어요 — '+(e&&e.message||e)+' · 다시 눌러 주세요.');
+   alertOut('영상을 못 만들었어요 — '+(e&&e.message||e)+' · 다시 눌러 주세요.');countExport(`/_fail/${T.id}/${e&&e.code||'error'}`);
   }finally{
    exporting=false;makeBusy(null);const b2=$('#make');if(b2){b2.disabled=false;b2.textContent=ok?'다시 만들기':'영상 만들기'}if(expCv){freeCanvas(expCv);expCv=null}restart()}}
 
