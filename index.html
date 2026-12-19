@@ -108,7 +108,14 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(-
 .dropline{position:absolute;width:4px;margin-left:-2px;background:var(--ink);pointer-events:none;z-index:70;box-shadow:0 0 0 2px #fff}
 .ghost{position:fixed;z-index:60;pointer-events:none;opacity:.9;box-shadow:0 8px 24px #0006;transform:translate(-20%,-95%) scale(.8) rotate(-3deg);transform-origin:0 100%;object-fit:cover}
 body.dragging,body.dragging *{cursor:grabbing!important;-webkit-user-select:none;user-select:none}
-.ph input{width:100%;font:14px var(--kr);border:1px solid #0003;padding:5px 6px;margin-top:4px}
+.ph input{width:100%;font:16px var(--kr);border:1px solid #0003;padding:5px 6px;margin-top:4px}
+/* place suggestions under a city box */
+.sug{position:absolute;z-index:80;background:#fff;border:1.5px solid var(--ink);box-shadow:0 6px 18px #0002;max-height:min(46vh,320px);overflow:auto;display:flex;flex-direction:column}
+.sug[hidden]{display:none}
+.sug button{all:unset;box-sizing:border-box;display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:10px 12px;font:15px var(--kr);cursor:pointer;border-top:1px solid #0001}
+.sug button:first-child{border-top:0}
+.sug button small{font:11px var(--px);opacity:.55}
+.sug button:hover,.sug button.on{background:var(--bg)}
 .ph .x{position:absolute;top:3px;right:3px;width:26px;height:26px;border:0;background:#000a;color:#fff;cursor:pointer;font-size:14px;line-height:1}
 .ph .tag{position:absolute;left:4px;top:4px;font:10px var(--px);background:#000a;color:#fff;padding:1px 4px}
 .add{border:1.5px dashed #0006;aspect-ratio:3/4;display:grid;place-items:center;font-size:30px;cursor:pointer;background:#fafafa;width:100%}
@@ -260,8 +267,42 @@ for(const[k,v]of Object.entries(CITY_EN))ENAME[k]=CITY_ENG[v];ENAME['로스앤�
 const enName=s=>{const k=(s||'').trim().replace(/\s/g,'').toLowerCase();return ENAME[k]||(/[가-힣]/.test(s)?'':s.trim())};
 CITY['로스앤젤레스']=CITY.la;CITY['제주도']=CITY['제주'];CITY['호놀룰루']=CITY['하와이'];CITY['비엔나']=CITY['빈'];CITY['베니스']=CITY['베네치아'];
 for(const[k,al]of ALIASES)for(const a of al){const n=a.replace(/\s/g,'').toLowerCase();CITY[n]??=CITY_LIST[k];ENAME[n]??=CITY_ENG[k]}
-// suggestions list built once (not on every panel redraw)
-document.body.insertAdjacentHTML('beforeend',`<datalist id="cities">${Object.keys(CITY_LIST).map(k=>`<option value="${k}">`).join('')}</datalist>`);
+/* ---------- place suggestions (our own list: Safari, iPhone above all, barely shows <datalist> and mis-matches Korean while typing) ---------- */
+const SUGS=(()=>{const al={};for(const[k,a]of ALIASES)al[k]=a;
+  return Object.keys(CITY_LIST).map((k,i)=>({k,i,en:CITY_ENG[k]||'',keys:[k,...(al[k]||[])].map(x=>x.replace(/\s/g,'').toLowerCase()),eng:(CITY_ENG[k]||'').replace(/\s/g,'').toLowerCase()}))})();
+// does the typed text q start name n, letting q's last Hangul letter still be mid-typing (미구 → 미국, ㅁ → 미국)?
+function hanStarts(n,q){if(n.startsWith(q))return true;const h=q.slice(0,-1),c=q.charCodeAt(q.length-1);if(!n.startsWith(h)||n.length<q.length)return false;
+  const t=n.charCodeAt(q.length-1),CHO='ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+  if(t<0xAC00||t>0xD7A3)return false;const tc=Math.floor((t-0xAC00)/588),tv=Math.floor((t-0xAC00)%588/28);
+  const ji=CHO.indexOf(String.fromCharCode(c));if(ji>=0)return ji===tc;                        // only the first consonant typed so far
+  if(c<0xAC00||c>0xD7A3)return false;const cc=Math.floor((c-0xAC00)/588),cv=Math.floor((c-0xAC00)%588/28),cf=(c-0xAC00)%28;
+  if(cc!==tc||cv!==tv)return false;if(cf===0)return true;                                      // 미구 → 미국
+  const nx=n.charCodeAt(q.length);if(nx<0xAC00||nx>0xD7A3)return false;                          // 밋 → 미스… : the last consonant may start the next letter
+  const FIN=[0,'ㄱ','ㄲ','ㄳ','ㄴ','ㄵ','ㄶ','ㄷ','ㄹ','ㄺ','ㄻ','ㄼ','ㄽ','ㄾ','ㄿ','ㅀ','ㅁ','ㅂ','ㅄ','ㅅ','ㅆ','ㅇ','ㅈ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
+  return (t-0xAC00)%28===0&&CHO.indexOf(FIN[cf])===Math.floor((nx-0xAC00)/588)||(t-0xAC00)%28===cf}
+function findPlaces(raw,max=8){const q=(raw||'').replace(/\s/g,'').toLowerCase();if(!q)return[];const out=[];
+  for(const e of SUGS){let sc=9;
+    if(e.keys[0].startsWith(q))sc=0;else if(e.keys.some(x=>hanStarts(x,q))||e.eng.startsWith(q))sc=1;else if(e.keys.some(x=>x.includes(q))||(q.length>1&&e.eng.includes(q)))sc=2;
+    if(sc<9)out.push([sc,e])}
+  return out.sort((a,b)=>a[0]-b[0]||a[1].k.length-b[1].k.length||a[1].i-b[1].i).slice(0,max).map(x=>x[1])}
+const sugBox=document.createElement('div');sugBox.className='sug';sugBox.setAttribute('role','listbox');sugBox.hidden=true;document.body.append(sugBox);
+let sugFor=null,sugSel=-1;
+function sugShow(inp){const list=findPlaces(inp.value);sugFor=inp;sugSel=-1;
+  if(!list.length||(list.length===1&&list[0].k===inp.value.trim())){sugHide();return}
+  sugBox.innerHTML=list.map((e,i)=>`<button type="button" role="option" data-k="${esc(e.k)}" id="sug${i}">${esc(e.k)}${e.en?`<small>${esc(e.en)}</small>`:''}</button>`).join('');
+  const r=inp.getBoundingClientRect();Object.assign(sugBox.style,{left:(r.left+scrollX)+'px',top:(r.bottom+scrollY+2)+'px',minWidth:Math.max(r.width,170)+'px'});sugBox.hidden=false;
+  const o=sugBox.getBoundingClientRect();if(o.right>innerWidth-6)sugBox.style.left=Math.max(6,innerWidth-6-o.width+scrollX)+'px'}
+function sugHide(){sugBox.hidden=true;sugFor=null;sugSel=-1}
+function sugPick(k){const inp=sugFor;if(!inp)return;inp.value=k;inp.dispatchEvent(new Event('input',{bubbles:true}));sugHide()}
+sugBox.addEventListener('pointerdown',e=>e.preventDefault());                        // keep the input focused (and the keyboard up)
+sugBox.addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(b)sugPick(b.dataset.k)});
+const isPlaceInput=el=>el&&el.matches&&el.matches('.ph input[data-l]')&&T&&T.id==='map';
+for(const ev of['input','compositionupdate','compositionend','focusin'])document.addEventListener(ev,e=>{if(isPlaceInput(e.target))requestAnimationFrame(()=>sugShow(e.target))});
+document.addEventListener('focusout',e=>{if(e.target===sugFor)setTimeout(()=>{if(document.activeElement!==sugFor)sugHide()},150)});
+document.addEventListener('keydown',e=>{if(sugBox.hidden||e.target!==sugFor||e.isComposing)return;const n=sugBox.children.length;
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();sugSel=(sugSel+(e.key==='ArrowDown'?1:n-1+(sugSel<0?1:0)))%n;[...sugBox.children].forEach((b,i)=>b.classList.toggle('on',i===sugSel))}
+  else if(e.key==='Enter'&&sugSel>=0){e.preventDefault();sugPick(sugBox.children[sugSel].dataset.k)}else if(e.key==='Escape')sugHide()});
+addEventListener('resize',()=>{if(sugFor)sugShow(sugFor)});addEventListener('scroll',()=>{if(sugFor&&!sugBox.hidden)sugShow(sugFor)},{passive:true});
 function geo(s){s=(s||'').trim();if(!s)return null;const m=s.match(/^(-?\d+(?:\.\d+)?)\s*[,\s]\s*(-?\d+(?:\.\d+)?)$/);if(m)return[+m[1],+m[2]];return CITY[s.replace(/\s/g,'').toLowerCase()]||null}
 const MY=lat=>-Math.log(Math.tan(Math.PI/4+cl(lat,-85,85)*Math.PI/360))*180/Math.PI;
 let WORLD=null;
@@ -489,7 +530,7 @@ function renderPanel(){
   <h3 class="ttl">${esc(T.name)}</h3>
   <div class="lab photolab"><span>내 사진</span><span class="safe">🔒 안심하세요 · 사진은 서버로 보내지 않고 이 기기 안에서만 처리돼요</span></div>
   <p class="help">${T.id==='recap'?'사진이 순서대로 화면을 채웠다가 다음 사진 속 작은 액자로 툭툭 줄어들어요. 10~15장이 좋아요. 사진을 꾹 눌러 끌면 순서가 바뀌어요.':T.id==='map'?'여행마다 첫 사진 아래에 도시 이름을 적어요. 그다음 사진들은 새 도시가 나올 때까지 같은 여행으로 묶여요. 목록에 없는 곳은 37.5, 127.0 처럼 위도, 경도로 적어요.':T.count+'장 추천 — 사진을 꾹 눌러 끌면 순서가 바뀌고, 사진 아래 글자를 눌러 고쳐요.'}</p><p class="help" id="miss" style="color:#D62828"></p>
-  <div class="photos" id="photos">${S.photos.map((p,i)=>`<div class="ph" data-i="${i}"><img src="${p.thumb}" alt="" draggable="false">${p.sample?'<span class="tag">샘플</span>':''}<button class="x" data-x="${i}" aria-label="빼기">✕</button>${T.id==='recap'?'':`<input type="text" data-l="${i}" value="${esc(p.label)}"${T.id==='map'?' list="cities" placeholder="같은 곳"':''} aria-label="${i+1}번째 글자">`}</div>`).join('')}
+  <div class="photos" id="photos">${S.photos.map((p,i)=>`<div class="ph" data-i="${i}"><img src="${p.thumb}" alt="" draggable="false">${p.sample?'<span class="tag">샘플</span>':''}<button class="x" data-x="${i}" aria-label="빼기">✕</button>${T.id==='recap'?'':`<input type="text" data-l="${i}" value="${esc(p.label)}"${T.id==='map'?' placeholder="같은 곳" autocomplete="off" autocorrect="off"':''} aria-label="${i+1}번째 글자">`}</div>`).join('')}
 
    <div><label class="add${adding?' busy':''}" for="file" aria-live="polite">${adding?`업로드 중…<small>${adding.done} / ${adding.total}장</small>`:'+'}</label><input id="file" type="file" accept="image/*" multiple hidden></div></div>
   <div class="two">
