@@ -439,7 +439,7 @@ let SAMPLES=[];
 function samplesFor(T,mode){return Array.from({length:T.count},(_,i)=>({img:SAMPLES[(i+TPL.indexOf(T)*3)%SAMPLES.length].c,thumb:SAMPLES[(i+TPL.indexOf(T)*3)%SAMPLES.length].u,label:labelOf(T.id,i,mode),sample:true}))}
 function freshState(T,keep){
   const S={tpl:T.id,title:T.title,last:T.last,bg:T.bg,fg:T.fg,font:T.font,lab:T.lab,fmt:'4:3',pace:T.pace||.6,track:'orgel'};
-  if(keep&&(!keep.photos.length||keep.photos.some(p=>!p.sample))){S.photos=keep.photos.filter(p=>!p.sample).map(p=>({...p}));if(T.id==='map'&&S.photos.length&&!S.photos[0].label)S.photos[0].label='서울';S.fmt=keep.fmt;S.track=keep.track}
+  if(keep&&(!keep.photos.length||keep.photos.some(p=>!p.sample))){S.photos=keep.photos.filter(p=>!p.sample).map(p=>({...p}));if(T.id==='map'&&S.photos.every(p=>!p.label))autoPlaces(S.photos,0);if(T.id==='map'&&S.photos.length&&!S.photos[0].label)S.photos[0].label='서울';S.fmt=keep.fmt;S.track=keep.track}
   else S.photos=samplesFor(T,S.lab);
   return S}
 
@@ -541,9 +541,9 @@ function renderPanel(){
   const modes=LABMODES;
   $('#panel').innerHTML=`
   <h3 class="ttl">${esc(T.name)}</h3>
-  <div class="lab photolab"><span>내 사진</span><span class="safe">🔒 안심하세요 · 사진은 서버로 보내지 않고 이 기기 안에서만 처리돼요</span></div>
+  <div class="lab photolab"><span>내 사진</span><span class="safe">🔒 안심하세요 · 사진은 서버로 보내지 않고 이 기기 안에서만 처리돼요 · 위치 정보는 이 기기 안에서만 읽고 바로 버려요</span></div>
   <p class="help">${T.id==='recap'?'사진이 순서대로 화면을 채웠다가 다음 사진 속 작은 액자로 툭툭 줄어들어요. 10~15장이 좋아요. 사진을 꾹 눌러 끌면 순서가 바뀌어요.':T.id==='map'?'여행마다 첫 사진 아래에 도시 이름을 적어요. 그다음 사진들은 새 도시가 나올 때까지 같은 여행으로 묶여요. 목록에 없는 곳은 37.5, 127.0 처럼 위도, 경도로 적어요.':T.count+'장 추천 — 사진을 꾹 눌러 끌면 순서가 바뀌고, 사진 아래 글자를 눌러 고쳐요.'}</p><p class="help" id="miss" style="color:#D62828"></p>
-  <div class="photos" id="photos">${S.photos.map((p,i)=>`<div class="ph" data-i="${i}"><img src="${p.thumb}" alt="" draggable="false">${p.sample?'<span class="tag">샘플</span>':''}<button class="x" data-x="${i}" aria-label="빼기">✕</button>${T.id==='recap'?'':`<input type="text" data-l="${i}" value="${esc(p.label)}"${T.id==='map'?' placeholder="같은 곳" autocomplete="off" autocorrect="off"':''} aria-label="${i+1}번째 글자">`}</div>`).join('')}
+  <div class="photos" id="photos">${S.photos.map((p,i)=>`<div class="ph" data-i="${i}"><img src="${p.thumb}" alt="" draggable="false">${p.sample?'<span class="tag">샘플</span>':T.id==='map'&&p.auto&&p.label?'<span class="tag">📍 자동</span>':''}<button class="x" data-x="${i}" aria-label="빼기">✕</button>${T.id==='recap'?'':`<input type="text" data-l="${i}" value="${esc(p.label)}"${T.id==='map'?' placeholder="같은 곳" autocomplete="off" autocorrect="off"':''} aria-label="${i+1}번째 글자">`}</div>`).join('')}
 
    <div><label class="add${adding?' busy':''}" for="file" aria-live="polite">${adding?`업로드 중…<small>${adding.done} / ${adding.total}장</small>`:'+'}</label><input id="file" type="file" accept="image/*" multiple hidden></div></div>
   <div class="two">
@@ -587,7 +587,7 @@ function bindPanel(){
     else return;
     renderPanel();restart()};
   P.oninput=e=>{const el=e.target;
-    if(el.dataset.l!==undefined){S.photos[+el.dataset.l].label=el.value;checkMiss()}
+    if(el.dataset.l!==undefined){const ph=S.photos[+el.dataset.l];ph.label=el.value;if(ph.auto){ph.auto=false;el.closest('.ph')?.querySelector('.tag')?.remove()}checkMiss()}
     else if(el.id==='title')S.title=el.value;else if(el.id==='last')S.last=el.value;
     else if(el.id==='pace'){S.pace=+el.value;$('#pacel').textContent=`속도 — ${S.pace.toFixed(2)}초마다 한 장`;$('#out').textContent=`${SIZES[S.fmt].join('×')} · 약 ${Math.round(T.dur(S))}초`}
     else if(el.id==='bgc')S.bg=el.value;else if(el.id==='fgc')S.fg=el.value};
@@ -599,20 +599,43 @@ function makeBusy(txt,p){const b=$('#make');if(!b)return;if(txt==null){b.classLi
 function alertOut(m){const o=$('#out');if(o)o.textContent=m}
 
 let adding=null;   // {done,total} while photos are being read: the + tile shows progress
+/* ---------- photo location → nearest city name (read on this device, coordinates are dropped right away) ---------- */
+// Reads the GPS block of a JPEG's EXIF header. Returns [lat,lon] or null. Only the first 256 KB of the file is read.
+async function exifGPS(f){try{
+  const b=new DataView(await f.slice(0,262144).arrayBuffer());if(b.getUint16(0)!==0xFFD8)return null;
+  let o=2;while(o+4<b.byteLength){const m=b.getUint16(o),len=b.getUint16(o+2);if((m&0xFF00)!==0xFF00)return null;
+    if(m===0xFFE1&&b.getUint32(o+4)===0x45786966){const T0=o+10,le=b.getUint16(T0)===0x4949,u16=x=>b.getUint16(x,le),u32=x=>b.getUint32(x,le);
+      const tag=(ifd,id)=>{const n=u16(ifd);for(let k=0;k<n;k++){const e=ifd+2+k*12;if(u16(e)===id)return e}return -1};
+      const e0=tag(T0+u32(T0+4),0x8825);if(e0<0)return null;const G=T0+u32(e0+8);
+      const ref=id=>{const e=tag(G,id);return e<0?'':String.fromCharCode(b.getUint8(e+8))};
+      const deg=id=>{const e=tag(G,id);if(e<0)return NaN;const v=T0+u32(e+8),r=k=>u32(v+k*8)/(u32(v+k*8+4)||1);return r(0)+r(1)/60+r(2)/3600};
+      let la=deg(2),lo=deg(4);if(!isFinite(la)||!isFinite(lo)||(la===0&&lo===0))return null;
+      if(ref(1)==='S')la=-la;if(ref(3)==='W')lo=-lo;return[la,lo]}
+    if(m===0xFFDA)return null;o+=2+len}
+  return null}catch(e){return null}}
+function nearestPlace(la,lo){let best=null,bd=1e9;const r=Math.PI/180;
+  for(const[k,[a,b]]of Object.entries(CITY_LIST)){const d=6371*Math.acos(Math.min(1,Math.sin(la*r)*Math.sin(a*r)+Math.cos(la*r)*Math.cos(a*r)*Math.cos((lo-b)*r)));if(d<bd){bd=d;best=k}}
+  return bd<=200?best:null}                                        // farther than 200 km from any place we know: leave it blank
+async function photoPlace(f){const g=await exifGPS(f);return g?nearestPlace(g[0],g[1]):null}   // only the city name is kept
+// Fill city boxes from photo locations: a name only where the city changes, so same-city photos stay one stop.
+function autoPlaces(P,from){let prev='';for(let k=from-1;k>=0;k--){const n=(P[k].label||'').trim();if(n){prev=n;break}}
+  for(let k=from;k<P.length;k++){const p=P[k];if(p.label){prev=p.label;continue}
+    if(p.place&&p.place!==prev){p.label=p.place;p.auto=true;prev=p.place}}}
+
 async function addPhotos(files){
   const list=[...files];let bad=0;const got=[];if(adding||!list.length)return;
   adding={done:0,total:list.length};renderPanel();await new Promise(r=>setTimeout(r,30));   // let the busy tile paint first
   const tick=()=>{adding.done++;const el=document.querySelector('.add.busy small');if(el)el.textContent=`${adding.done} / ${adding.total}장`};
   try{
-  for(const f of list){try{const url=URL.createObjectURL(f);const im=new Image();im.src=url;await im.decode();
+  for(const f of list){try{const place=await photoPlace(f);const url=URL.createObjectURL(f);const im=new Image();im.src=url;await im.decode();
     // keep up to 2560px on the long side (≤5 MP) so a portrait photo in 4:3 or a landscape one in 9:16 is not upscaled; shrink with high-quality filtering
     const[w,h]=dims(im),k=Math.min(1,2560/Math.max(w,h),Math.sqrt(5e6/(w*h))),c=document.createElement('canvas');c.width=Math.round(w*k);c.height=Math.round(h*k);{const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(im,0,0,c.width,c.height)}
     const tc=document.createElement('canvas'),tk=240/Math.max(w,h);tc.width=Math.round(w*tk);tc.height=Math.round(h*tk);tc.getContext('2d').drawImage(im,0,0,tc.width,tc.height);
     URL.revokeObjectURL(url);const thumb=tc.toDataURL('image/jpeg',.8),blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.9));freeCanvas(c);freeCanvas(tc);
-    if(!blob)throw 0;const pi=new Image();pi.src=URL.createObjectURL(blob);await pi.decode();got.push({img:pi,thumb,label:''})}catch(e){bad++}tick()}
+    if(!blob)throw 0;const pi=new Image();pi.src=URL.createObjectURL(blob);await pi.decode();got.push({img:pi,thumb,label:'',place})}catch(e){bad++}tick()}
   }finally{adding=null}
   if(got.length&&S.photos.every(p=>p.sample))S.photos=[];
-  S.photos.push(...got);if(T.id==='map'&&S.photos.length&&!S.photos[0].label)S.photos[0].label='서울';
+  const from=S.photos.length;S.photos.push(...got);if(T.id==='map')autoPlaces(S.photos,from);if(T.id==='map'&&S.photos.length&&!S.photos[0].label)S.photos[0].label='서울';
   renderPanel();restart();if(bad)alertOut(`${bad}장은 열 수 없었어요 (HEIC는 JPG로 바꿔 넣어주세요).`)}
 
 $('#pp').onclick=()=>{if(exporting)return;playing=!playing;if(playing){pt0=performance.now()-pOff*1000;if(sound)music.start(S.track,pOff)}else music.stop();$('#pp').textContent=playing?'❚❚':'▶';$('#pp').setAttribute('aria-label',playing?'일시정지':'재생')};
