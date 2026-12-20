@@ -605,7 +605,8 @@ async function addPhotos(files){
   const tick=()=>{adding.done++;const el=document.querySelector('.add.busy small');if(el)el.textContent=`${adding.done} / ${adding.total}장`};
   try{
   for(const f of list){try{const url=URL.createObjectURL(f);const im=new Image();im.src=url;await im.decode();
-    const[w,h]=dims(im),k=Math.min(1,1600/Math.max(w,h)),c=document.createElement('canvas');c.width=Math.round(w*k);c.height=Math.round(h*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+    // keep up to 2560px on the long side (≤5 MP) so a portrait photo in 4:3 or a landscape one in 9:16 is not upscaled; shrink with high-quality filtering
+    const[w,h]=dims(im),k=Math.min(1,2560/Math.max(w,h),Math.sqrt(5e6/(w*h))),c=document.createElement('canvas');c.width=Math.round(w*k);c.height=Math.round(h*k);{const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(im,0,0,c.width,c.height)}
     const tc=document.createElement('canvas'),tk=240/Math.max(w,h);tc.width=Math.round(w*tk);tc.height=Math.round(h*tk);tc.getContext('2d').drawImage(im,0,0,tc.width,tc.height);
     URL.revokeObjectURL(url);const thumb=tc.toDataURL('image/jpeg',.8),blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.9));freeCanvas(c);freeCanvas(tc);
     if(!blob)throw 0;const pi=new Image();pi.src=URL.createObjectURL(blob);await pi.decode();got.push({img:pi,thumb,label:''})}catch(e){bad++}tick()}
@@ -631,33 +632,92 @@ sb.onkeydown=e=>{const k={ArrowLeft:-3,ArrowRight:3}[e.key];if(k){e.preventDefau
 // Only the template and a failure kind are sent: nothing about the person or their photos.
 function countExport(path){try{window.va('pageview',{route:path,path})}catch(e){}}
 const expFail=(code,msg)=>Object.assign(new Error(msg),{code});
-async function exportVideo(){
-  if(exporting)return;if(!S.photos.length){alertOut('사진을 먼저 넣어주세요. ＋ 칸을 눌러 추가할 수 있어요.');return}
-  ensureAC();exporting=true;const btn=$('#make');btn.disabled=true;makeBusy('만드는 중… 0%',0);$('#done').className='done';
-  let rec=null,ok=false;
+const MUXER_URL='https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/build/mp4-muxer.mjs';
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function expProgress(pct,label){makeBusy(`만드는 중… ${pct}%`,pct);alertOut(`${label} ${pct}% — 이 탭을 띄워둔 채로 기다려주세요`)}
+
+// The soundtrack rendered offline into an AudioBuffer: the same synth, scheduled on an OfflineAudioContext.
+async function renderAudio(id,d){
+  const sr=48000,Off=window.OfflineAudioContext||window.webkitOfflineAudioContext,off=new Off(2,Math.ceil((d+.25)*sr),sr),saved=[AC,master,NB];
+  try{AC=off;master=off.createGain();master.gain.value=.8;master.connect(off.destination);
+    NB=off.createBuffer(1,sr,sr);const nd=NB.getChannelData(0);for(let k=0;k<nd.length;k++)nd[k]=Math.random()*2-1;
+    const bus=off.createGain();bus.connect(master);
+    if(id==='file'){const src=off.createBufferSource();src.buffer=fileBuf;src.connect(bus);src.start(0)}
+    else{const tr=TRACKS.find(x=>x.id===id),sp=60/tr.bpm/4;for(let st=0;.06+st*sp<d+.2;st++)SYN[id](bus,st,.06+st*sp,sp)}
+  }finally{[AC,master,NB]=saved}
+  return await off.startRendering()}
+
+// High quality path: draw every frame ourselves and encode it with WebCodecs (no real-time capture, no dropped frames, our own bitrate).
+// Returns null when this browser can't do it, so the caller falls back to MediaRecorder.
+async function encodeWebCodecs(cv,cx,w,h,d){
+  if(!window.VideoEncoder||!window.VideoFrame)return null;
+  const FPS=30,bitrate=Math.round(w*h*FPS*.25);           // ≈11.7 Mbps at 1440×1080, ≈15.6 Mbps at 1080×1920
+  let vcfg=null;
+  for(const codec of['avc1.640028','avc1.4d0028','avc1.420028']){const c={codec,width:w,height:h,bitrate,framerate:FPS,bitrateMode:'variable',latencyMode:'quality',avc:{format:'avc'}};
+    try{const r=await VideoEncoder.isConfigSupported(c);if(r.supported){vcfg=c;break}}catch(e){}}
+  if(!vcfg)return null;
+  const needAudio=S.track!=='none'&&(S.track!=='file'||fileBuf);let acfg=null,audio=null;
+  if(needAudio){if(!window.AudioEncoder||!window.AudioData)return null;
+    acfg={codec:'mp4a.40.2',sampleRate:48000,numberOfChannels:2,bitrate:192000};
+    try{if(!(await AudioEncoder.isConfigSupported(acfg)).supported)return null}catch(e){return null}
+    makeBusy('음악 준비 중…',0);audio=await renderAudio(S.track,d)}
+  const{Muxer,ArrayBufferTarget}=await Promise.race([import(MUXER_URL),sleep(10000).then(()=>{throw new Error('muxer timeout')})]);
+  const target=new ArrayBufferTarget();
+  const muxer=new Muxer({target,video:{codec:'avc',width:w,height:h,frameRate:FPS},...(acfg?{audio:{codec:'aac',numberOfChannels:2,sampleRate:acfg.sampleRate}}:{}),fastStart:'in-memory',firstTimestampBehavior:'offset'});
+  let err=null;
+  if(acfg){const ae=new AudioEncoder({output:(c,m)=>muxer.addAudioChunk(c,m),error:e=>err=e});ae.configure(acfg);
+    const L=audio.getChannelData(0),R=audio.getChannelData(1),N=Math.min(audio.length,Math.ceil(d*audio.sampleRate)),B=4096;
+    for(let k=0;k<N;k+=B){const n=Math.min(B,N-k),buf=new Float32Array(n*2);buf.set(L.subarray(k,k+n),0);buf.set(R.subarray(k,k+n),n);
+      const ad=new AudioData({format:'f32-planar',sampleRate:audio.sampleRate,numberOfFrames:n,numberOfChannels:2,timestamp:Math.round(k/audio.sampleRate*1e6),data:buf});ae.encode(ad);ad.close()}
+    await ae.flush();ae.close();if(err)throw err}
+  const ve=new VideoEncoder({output:(c,m)=>muxer.addVideoChunk(c,m),error:e=>err=e});ve.configure(vcfg);
+  const total=Math.max(1,Math.round(d*FPS));let lastPct=-1;
+  for(let k=0;k<total;k++){if(err)throw err;
+    const t=Math.min(k/FPS,d);T.draw(cx,w,h,t,S);pOff=t;
+    const f=new VideoFrame(cv,{timestamp:Math.round(k*1e6/FPS),duration:Math.round(1e6/FPS)});ve.encode(f,{keyFrame:k%(FPS*2)===0});f.close();
+    while(ve.encodeQueueSize>4){await sleep(5);if(err)throw err}
+    const pct=Math.floor(k/total*100);if(pct!==lastPct){lastPct=pct;expProgress(pct,'영상 만드는 중');await sleep(0)}}
+  makeBusy('영상 마무리 중…',100);await ve.flush();ve.close();if(err)throw err;
+  muxer.finalize();return{blob:new Blob([target.buffer],{type:'video/mp4'}),ext:'mp4'}}
+
+// Fallback: record the canvas in real time with MediaRecorder.
+async function encodeRecorder(cv,cx,w,h,d){
+  let rec=null;
   try{
-   const[w,h]=SIZES[S.fmt],cv=expCv=document.createElement('canvas');cv.width=w;cv.height=h;const cx=cv.getContext('2d'),d=T.dur(S);
-   if(!cx)throw expFail('memory','기기 메모리가 부족해요. 다른 탭이나 앱을 닫고 다시 해 주세요.');
-   try{await Promise.race([AC.resume(),new Promise(r=>setTimeout(r,800))])}catch(e){}   // a stuck audio unlock must not block the video
+   try{await Promise.race([AC.resume(),sleep(800)])}catch(e){}   // a stuck audio unlock must not block the video
    const stream=cv.captureStream(30);if(S.track!=='none'&&AC.state==='running'&&(S.track!=='file'||fileBuf))recDest.stream.getAudioTracks().forEach(t=>stream.addTrack(t));
    const mime=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm'].find(m=>window.MediaRecorder&&MediaRecorder.isTypeSupported(m));
    if(!mime)throw expFail('unsupported','이 브라우저는 영상 녹화를 지원하지 않아요. 크롬이나 사파리 최신 버전에서 열어주세요.');
-   rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:12e6});const chunks=[];rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);
+   rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:20e6});const chunks=[];rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);
    let recErr=null;const stopped=new Promise(r=>{rec.onstop=r;rec.onerror=e=>{recErr=e.error||e;r()}});
-   let lastPct=0;T.draw(cx,w,h,0,S);rec.start(250);music.start(S.track);const t0=performance.now();
+   let lastPct=-1;T.draw(cx,w,h,0,S);rec.start(250);music.start(S.track);const t0=performance.now();
    await new Promise((res,rej)=>{const step=()=>{try{
      if(recErr)throw expFail('stopped','녹화가 중간에 멈췄어요');
      const t=(performance.now()-t0)/1000;T.draw(cx,w,h,Math.min(t,d),S);pOff=Math.min(t,d);const pct=Math.min(100,Math.round(t/d*100));
-     if(pct!==lastPct){lastPct=pct;makeBusy(`만드는 중… ${pct}%`,pct)}alertOut(`녹화 중 ${pct}% — 이 탭을 띄워둔 채로 기다려주세요`);
+     if(pct!==lastPct){lastPct=pct;expProgress(pct,'녹화 중')}
      if(t>=d+.15)res();else requestAnimationFrame(step)}catch(e){rej(e)}};requestAnimationFrame(step)});
-   makeBusy('영상 마무리 중…',100);if(rec.state!=='inactive')rec.stop();await Promise.race([stopped,new Promise(r=>setTimeout(r,5000))]);music.stop();
+   makeBusy('영상 마무리 중…',100);if(rec.state!=='inactive')rec.stop();await Promise.race([stopped,sleep(5000)]);
    if(!chunks.length)throw recErr?expFail('stopped','녹화가 중간에 멈췄어요'):expFail('empty','녹화된 내용이 없어요');
-   const type=mime.split(';')[0],blob=new Blob(chunks,{type}),ext=type.includes('mp4')?'mp4':'webm',url=URL.createObjectURL(blob);
+   const type=mime.split(';')[0];return{blob:new Blob(chunks,{type}),ext:type.includes('mp4')?'mp4':'webm'}
+  }finally{try{if(rec&&rec.state!=='inactive')rec.stop()}catch(_){}music.stop()}}
+
+async function exportVideo(){
+  if(exporting)return;if(!S.photos.length){alertOut('사진을 먼저 넣어주세요. ＋ 칸을 눌러 추가할 수 있어요.');return}
+  ensureAC();exporting=true;const btn=$('#make');btn.disabled=true;makeBusy('만드는 중… 0%',0);$('#done').className='done';
+  let ok=false;
+  try{
+   const[w,h]=SIZES[S.fmt],cv=expCv=document.createElement('canvas');cv.width=w;cv.height=h;const cx=cv.getContext('2d'),d=T.dur(S);
+   if(!cx)throw expFail('memory','기기 메모리가 부족해요. 다른 탭이나 앱을 닫고 다시 해 주세요.');
+   cx.imageSmoothingQuality='high';
+   let out=null,how='wc';
+   try{out=await encodeWebCodecs(cv,cx,w,h,d)}catch(e){console.warn('WebCodecs export failed, falling back to MediaRecorder',e);out=null}
+   if(!out){how='mr';out=await encodeRecorder(cv,cx,w,h,d)}
+   const{blob,ext}=out,url=URL.createObjectURL(blob);
    $('#done').innerHTML=`<video src="${url}" controls playsinline></video><a class="dl" href="${url}" download="여행필름-2026-${T.id}.${ext}">영상 저장하기 (.${ext})</a><p class="help" style="margin-top:8px">아이폰은 영상을 길게 눌러 ‘사진에 저장’도 돼요.</p>`;
    const dl=$('#done .dl');dl.onclick=()=>{dl.classList.add('saving');dl.textContent='저장 시작했어요 ✓';setTimeout(()=>{dl.classList.remove('saving');dl.textContent=`영상 저장하기 (.${ext})`},3000)};
-   $('#done').className='done show';alertOut(`완성! ${w}×${h} · ${Math.round(d)}초 · ${(blob.size/1048576).toFixed(1)}MB`);ok=true;countExport(`/_made/${T.id}`);
+   $('#done').className='done show';alertOut(`완성! ${w}×${h} · ${Math.round(d)}초 · ${(blob.size/1048576).toFixed(1)}MB`);ok=true;countExport(`/_made/${T.id}/${how}`);
   }catch(e){
-   console.error(e);try{if(rec&&rec.state!=='inactive')rec.stop()}catch(_){}music.stop();
+   console.error(e);
    alertOut('영상을 못 만들었어요 — '+(e&&e.message||e)+' · 다시 눌러 주세요.');countExport(`/_fail/${T.id}/${e&&e.code||'error'}`);
   }finally{
    exporting=false;makeBusy(null);const b2=$('#make');if(b2){b2.disabled=false;b2.textContent=ok?'다시 만들기':'영상 만들기'}if(expCv){freeCanvas(expCv);expCv=null}restart()}}
